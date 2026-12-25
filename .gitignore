@@ -1,0 +1,19 @@
+# NSH generated files
+.nsh/
+target/
+
+# Dependencies / tooling
+node_modules/
+coverage/
+
+# Local artifacts (never commit full QA matrices, logs, or secrets)
+lab-artifacts/
+server/honey.log
+*.log
+
+# Environment secrets
+.env.local
+.env.*.local
+
+# OS / editor
+.DS_Store

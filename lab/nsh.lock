@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-intelligent-ui",
+      "version": "0.1.0",
+      "path": "..",
+      "exports": {
+        "nsh-intelligent-ui": "src/index.tsx",
+        "nsh-intelligent-ui/prompt": "src/prompt/index.tsx",
+        "nsh-intelligent-ui/server": "src/server/index.tsx",
+        "nsh-intelligent-ui/testkit": "src/testkit/index.tsx"
+      }
+    }
+  ]
+}

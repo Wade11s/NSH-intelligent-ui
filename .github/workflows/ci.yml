@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dev-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: native-shell/setup-nsh@v1
+        with:
+          version: "0.10"
+      - name: Audit no eval
+        run: bash scripts/audit-no-eval.sh
+      - name: nsh check
+        working-directory: lab
+        run: nsh check --format json .
+      - name: nsh build
+        run: nsh build lab/App.tsx
+      - name: nsh test
+        working-directory: lab
+        run: nsh test

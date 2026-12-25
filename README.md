@@ -9,7 +9,7 @@ A **Generative UI protocol and runtime** for Native Shell (NSH): render a model'
 ## Scope (confirmed)
 
 - Platforms: **macOS desktop + Web browser** for the initial release
-- NSH version: **0.10.x** major line (manifest range `>=0.10 <0.11`)
+- NSH version: **0.10.x** major line (manifest range `>=0.10, <0.11`)
 - Language: **pure TSX only; no Rust crates/nshm in the initial release**
 - Web is part of the P0 gate; `Diff` is a P0 component; `allowInlineExpressions` defaults to true
 - P0 primitives: `Box`, `Text`, `Canvas` (token-only drawing); P0 logic: bounded `logic` fenced blocks (`allowLogic` default true); no arbitrary JS, no Rust
@@ -24,7 +24,7 @@ A **Generative UI protocol and runtime** for Native Shell (NSH): render a model'
 
 ## Status
 
-Planning stage (v0.3 English): SPEC finalized for review; all sub-issues and milestones are tracked on GitHub Issues. Implementation follows M0 Foundation through M4 P0 Gate there.
+Bootstrap stage (v0.1.0, IU-001): SPEC finalized for review; all sub-issues and milestones are tracked on GitHub Issues. Implementation follows M0 Foundation through M4 P0 Gate there.
 
 ## Architecture at a glance
 
@@ -37,3 +37,12 @@ model stream (Markdown + <Slider> / <Card> / <Chart> / <Diff> / <Box> / <Text> /
 ~~~
 
 Design rationale and trade-offs: SPEC §8.5. Real test environment baseline (local Magpie 21 models, Open-Meteo/TinyFish, nsh 0.10.1): SPEC §8.1.
+
+## Development (scaffold)
+
+- `bash scripts/dev-check.sh` — static no-eval audit + `nsh check` + `nsh build` + hardened `nsh test` (headless, primary gate).
+- `nsh run lab` — macOS AppKit host; `nsh test --attach` drives a running window.
+- `nsh run lab --target web` — Web host (after `nsh component add web`).
+- `bun server/gateway.ts` — local gateway (`127.0.0.1:8788` by default); copy `.env.example` to `.env.local` first (gitignored, never committed).
+- Test order: `nsh test` first, then e2e. Web pages are verified with **Ego Lite** (`ego-browser` skill), not `agent-browser`.
+- Agent rules live in `AGENTS.md`; task tracking is GitHub Issues only (no local `ISSUES.md`).
