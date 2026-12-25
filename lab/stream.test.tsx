@@ -1,4 +1,5 @@
 import { expect, test } from "nsh/test";
+import { TextView } from "nsh/base";
 import {
   clearActionCache,
   clearExpressionCache,
@@ -419,6 +420,49 @@ test("final state turns incomplete trailing tags into plain text with diagnostic
   );
   expect(hasDiagnostic(unclosedContainer, E_TAG_UNCLOSED)).toBe(true);
   expect(unclosedContainer.plans.size).toBe(1);
+});
+
+test("synthetic virtual closure separates block close tags from body text", () => {
+  const unclosed = lexStream(
+    `<Card title="Open">\n\nBody without closing tag.`,
+    { specs, streaming: false },
+  );
+  expect(unclosed.normalized).toBe(
+    `<IUIGroup key="n1">\n\nBody without closing tag.\n\n</IUIGroup>`,
+  );
+  const doc = TextView.parse(unclosed.normalized, { mdx: true });
+  const json = JSON.stringify(doc);
+  expect(json).not.toContain("<IUIGroup");
+  expect(json).not.toContain("</IUIGroup>");
+  expect(json).toContain(`"name":"IUIGroup"`);
+  expect(json).toContain("Body without closing tag.");
+
+  // Streaming virtual closure while the group is still open must also start
+  // its synthetic close tag on a fresh block.
+  const lexer = createStreamLexer({ specs, streaming: true });
+  const partial = lexer.push(
+    `<Card title="Open">\n\nBody without closing tag.`,
+  );
+  expect(partial.normalized).toBe(
+    `<IUIGroup key="n1">\n\nBody without closing tag.\n\n</IUIGroup>`,
+  );
+  const partialJson = JSON.stringify(
+    TextView.parse(partial.normalized, { mdx: true }),
+  );
+  expect(partialJson).not.toContain("<IUIGroup");
+  expect(partialJson).not.toContain("</IUIGroup>");
+  expect(partialJson).toContain(`"name":"IUIGroup"`);
+
+  // Inline open/content groups keep direct inline closing so TextView still
+  // parses them as inline custom nodes rather than literal marker text.
+  const inline = lexStream(`<Card>hi`, { specs, streaming: false });
+  expect(inline.normalized).toBe(`<IUIGroup key="n1">hi</IUIGroup>`);
+  const inlineJson = JSON.stringify(
+    TextView.parse(inline.normalized, { mdx: true }),
+  );
+  expect(inlineJson).not.toContain("<IUIGroup");
+  expect(inlineJson).not.toContain("</IUIGroup>");
+  expect(inlineJson).toContain(`"name":"IUIGroup"`);
 });
 
 test("split invariance across every character position and random splits", () => {

@@ -1441,7 +1441,12 @@ export class StreamLexer {
       raw = raw.slice(0, this.maxAnswerChars);
     }
 
-    const stack: Array<{ key: string; name: string; emitsClose: boolean }> = [];
+    const stack: Array<{
+      key: string;
+      name: string;
+      emitsClose: boolean;
+      blockClose: boolean;
+    }> = [];
     let tagCount = 0;
     const length = raw.length;
     let i = 0;
@@ -1602,6 +1607,8 @@ export class StreamLexer {
             key: built.key,
             name: tag.name,
             emitsClose: built.kind === "group",
+            blockClose:
+              raw.charAt(tag.end) === "\n" || raw.charAt(tag.end) === "\r",
           });
         }
         i = tag.end;
@@ -1795,8 +1802,17 @@ export class StreamLexer {
         key: string;
         name: string;
         emitsClose: boolean;
+        blockClose: boolean;
       };
       if (frame.emitsClose) {
+        // Block-mode groups (open tag followed by a newline) need a blank
+        // line before the synthetic closer so TextView mdx recognizes the
+        // matching custom-node close tag instead of rendering literal marker
+        // text (SPEC §3.3 rule 6). Inline groups close directly to preserve
+        // TextView's inline custom-node pairing.
+        if (frame.blockClose && !out.endsWith("\n\n")) {
+          out += out.endsWith("\n") ? "\n" : "\n\n";
+        }
         out += "</IUIGroup>";
       }
       if (!streaming) {
