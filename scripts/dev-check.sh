@@ -14,3 +14,6 @@ nsh build lab/App.tsx
 
 echo "==> nsh test (lab, hardened headless)"
 (cd lab && nsh test)
+
+echo "==> bun test (server)"
+bun test server

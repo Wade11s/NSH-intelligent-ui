@@ -8,6 +8,7 @@ coverage/
 
 # Local artifacts (never commit full QA matrices, logs, or secrets)
 lab-artifacts/
+traces/
 server/honey.log
 *.log
 
