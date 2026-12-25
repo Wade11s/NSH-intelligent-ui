@@ -267,6 +267,7 @@ export class AnswerStore {
   private readonly collector: DiagnosticCollector;
   private readonly tools: Record<string, ActionTool>;
   private readonly onDiagnostic: ((diagnostic: Diagnostic) => void) | undefined;
+  private readonly diagnosticListeners = new Set<(diagnostic: Diagnostic) => void>();
   private readonly onEvent: ((event: ActionEvent) => void | Promise<void>) | undefined;
   private readonly schedulers: SourceScheduler[];
 
@@ -866,6 +867,21 @@ export class AnswerStore {
     return this.collector.hasCode(code);
   }
 
+  /**
+   * Subscribe to diagnostics accepted by this store's bounded collector
+   * (including the merged `W_DIAGNOSTIC_LIMIT` entry). Duplicates and
+   * suppressed overflow diagnostics are never emitted. Returns an
+   * unsubscribe function; subscriptions end when the store is disposed.
+   */
+  subscribeDiagnostic(listener: (diagnostic: Diagnostic) => void): () => void {
+    if (typeof listener !== "function") return () => {};
+    if (this.disposed) return () => {};
+    this.diagnosticListeners.add(listener);
+    return () => {
+      this.diagnosticListeners.delete(listener);
+    };
+  }
+
   report(
     code: DiagnosticCode,
     message: string,
@@ -892,11 +908,20 @@ export class AnswerStore {
 
   private emitDiagnostic(diagnostic: Diagnostic): void {
     const callback = this.onDiagnostic;
-    if (callback === undefined) return;
-    try {
-      callback(diagnostic);
-    } catch {
-      // Host diagnostic callbacks must never break the store.
+    if (callback !== undefined) {
+      try {
+        callback(diagnostic);
+      } catch {
+        // Host diagnostic callbacks must never break the store.
+      }
+    }
+    if (this.diagnosticListeners.size === 0) return;
+    for (const listener of Array.from(this.diagnosticListeners)) {
+      try {
+        listener(diagnostic);
+      } catch {
+        // Subscriber failures must never break the store.
+      }
     }
   }
 
@@ -1103,6 +1128,7 @@ export class AnswerStore {
     this.generation += 1;
     this.disposedSignal.set(true);
     this.teardownAnswer();
+    this.diagnosticListeners.clear();
   }
 
   // -------------------------------------------------------------------------
