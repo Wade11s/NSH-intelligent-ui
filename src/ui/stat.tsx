@@ -186,7 +186,7 @@ export function StatImpl(props: StatProps): JSX.Element {
           <Text class="text-sm font-medium text-muted-foreground">
             {label()}
           </Text>
-          <View class="h-7 w-24 rounded-sm bg-muted animate-pulse" />
+          <View class="h-7 w-24 rounded-sm bg-muted animate-pulse motion-reduce:animate-none" />
           <Text class="text-xs text-muted-foreground">Loading…</Text>
         </View>
       );

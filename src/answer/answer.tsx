@@ -77,6 +77,7 @@ import {
   StreamLexer,
   type StreamLexerSnapshot,
 } from "../stream/stream-lexer";
+import { builtinComponents } from "../ui/builtin-components";
 import { ChartImpl } from "../ui/chart";
 import type {
   AnswerSource,
@@ -1161,28 +1162,33 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
   const tools = props.tools;
   const allowedImageHosts = props.allowedImageHosts;
 
-  // Resolve host components: only specs accepted by the registry are used by
-  // the lexer/dispatcher. Plain implementation functions (and invalid specs
-  // with a usable impl) fall back to a validated permissive spec so one bad
-  // registration cannot break rendering.
+  // Resolve components (SPEC §3.7/§7.1): every P0 built-in is registered by
+  // default, then host `components` entries apply on top. Only specs accepted
+  // by the registry are used by the lexer/dispatcher. Plain implementation
+  // functions keep an existing (built-in) spec and fall back to a validated
+  // permissive spec for new names; invalid host specs with a usable impl also
+  // fall back to a permissive spec so one bad registration cannot break
+  // rendering.
   const specByName = new Map<string, ComponentSpec>();
   const implByName = new Map<string, HostComponentImpl>();
-  const registry = new ComponentRegistry();
 
+  // Each registration validates in an isolated registry so host overrides can
+  // replace both spec and implementation of an already-registered built-in.
   const registerResolved = (
     name: string,
     spec: ComponentSpec,
     impl: HostComponentImpl | undefined,
   ): boolean => {
+    const probe = new ComponentRegistry();
     try {
-      registry.registerComponent({
+      probe.registerComponent({
         spec,
         ...(impl !== undefined ? { impl: impl as never } : {}),
       });
     } catch {
       return false;
     }
-    const validated = registry.getSpec(name);
+    const validated = probe.getSpec(name);
     if (validated === undefined) return false;
     specByName.set(name, validated);
     if (validated.name !== name) specByName.set(validated.name, validated);
@@ -1193,6 +1199,23 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     return true;
   };
 
+  const builtins = builtinComponents();
+  for (const name of Object.keys(builtins)) {
+    const entry = builtins[name];
+    if (typeof entry === "function") {
+      registerResolved(name, createPermissiveSpec(name), entry as HostComponentImpl);
+      continue;
+    }
+    if (entry === null || typeof entry !== "object") continue;
+    const registration = entry as { spec?: unknown; impl?: unknown };
+    const impl =
+      typeof registration.impl === "function"
+        ? (registration.impl as HostComponentImpl)
+        : undefined;
+    const aligned = alignSpecName(registration.spec, name);
+    if (aligned !== undefined) registerResolved(name, aligned, impl);
+  }
+
   if (
     componentsInput !== undefined &&
     componentsInput !== null &&
@@ -1201,7 +1224,14 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     for (const key of Object.keys(componentsInput)) {
       const entry = componentsInput[key];
       if (typeof entry === "function") {
-        registerResolved(key, createPermissiveSpec(key), entry as HostComponentImpl);
+        const existingSpec = specByName.get(key);
+        if (existingSpec !== undefined) {
+          // Host implementation override: keep the existing (built-in) spec
+          // so prop validation, allowlists and required props still apply.
+          implByName.set(key, entry as HostComponentImpl);
+        } else {
+          registerResolved(key, createPermissiveSpec(key), entry as HostComponentImpl);
+        }
         continue;
       }
       if (entry === null || typeof entry !== "object") continue;
@@ -1220,6 +1250,22 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
       if (impl !== undefined) {
         registerResolved(key, createPermissiveSpec(key), impl);
       }
+    }
+  }
+
+  // Final registry for the StreamLexer (prop validation and required props)
+  // containing every resolved built-in and host registration.
+  const registry = new ComponentRegistry();
+  for (const [name, spec] of specByName) {
+    if (spec.name !== name) continue;
+    const impl = implByName.get(name);
+    try {
+      registry.registerComponent({
+        spec,
+        ...(impl !== undefined ? { impl: impl as never } : {}),
+      });
+    } catch {
+      // Resolved specs are already validated; keep going on any edge case.
     }
   }
 

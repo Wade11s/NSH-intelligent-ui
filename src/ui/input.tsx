@@ -142,7 +142,7 @@ export function InputImpl(props: ControlProps): JSX.Element {
     <View class="gap-1.5">
       <Text class="text-sm font-medium text-foreground">{label()}</Text>
       <BaseInput
-        class={`rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors placeholder:text-muted-foreground hover:border-ring focus:border-ring focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 ${
+        class={`rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground transition-colors duration-150 ease-out placeholder:text-muted-foreground hover:border-ring focus:border-ring focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring active:opacity-95 motion-reduce:transition-none ${
           multiline() ? "min-h-24" : "min-h-11"
         }`}
         accessibilityLabel={label()}

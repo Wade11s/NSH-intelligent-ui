@@ -187,7 +187,7 @@ export function ImageImpl(props: ImageProps): JSX.Element {
       style={{ aspectRatio: aspect() }}
       accessibilityLabel={`Loading image: ${alt()}`}
     >
-      <View class="h-3 w-24 rounded-sm bg-muted-foreground/20 animate-pulse" />
+      <View class="h-3 w-24 rounded-sm bg-muted-foreground/20 animate-pulse motion-reduce:animate-none" />
       <Text class="text-xs text-muted-foreground">Loading image…</Text>
     </View>
   );
@@ -217,7 +217,7 @@ export function ImageImpl(props: ImageProps): JSX.Element {
     return (
       <View
         class={`w-full overflow-hidden rounded-(--radius) border border-border bg-muted ${
-          loaded() ? "" : "animate-pulse"
+          loaded() ? "" : "animate-pulse motion-reduce:animate-none"
         }`}
         style={{ aspectRatio: aspect() }}
       >

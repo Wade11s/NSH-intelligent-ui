@@ -38,6 +38,36 @@ model stream (Markdown + <Slider> / <Card> / <Chart> / <Diff> / <Box> / <Text> /
 
 Design rationale and trade-offs: SPEC §8.5. Real test environment baseline (local Magpie 21 models, Open-Meteo/TinyFish, nsh 0.10.1): SPEC §8.1.
 
+## Quick start (default built-ins)
+
+All 16 built-in components are registered by default — no `components` map is
+required:
+
+~~~tsx
+import { IntelligentAnswer } from "nsh-intelligent-ui";
+
+export function App() {
+  return (
+    <IntelligentAnswer
+      source={'<Card title="Hi"><Slider bind="v" min={0} max={10} label="V" /></Card>'}
+    />
+  );
+}
+~~~
+
+Hosts can still override or extend built-ins via `components`:
+
+- `components={{ Button: MyButton }}` replaces the implementation while keeping
+  the built-in `Button` spec (prop allowlist, types and required props still
+  apply).
+- `components={{ Card: { spec: myCardSpec, impl: MyCard } }}` replaces both spec
+  and implementation; new custom components are registered the same way.
+
+The built-in UI layer is also exported from `nsh-intelligent-ui/ui`
+(`builtinComponents()`, implementations, per-group maps and Canvas recorder
+helpers). See `lab/DESIGN.md` for tokens, motion inventory and the design QA
+checklist in `docs/qa/checklist.md`.
+
 ## Development (scaffold)
 
 - `bash scripts/dev-check.sh` — static no-eval audit + `nsh check` + `nsh build` + hardened `nsh test` (headless, primary gate).

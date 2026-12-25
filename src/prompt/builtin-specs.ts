@@ -327,6 +327,7 @@ const selectSpec = defineComponentSpec({
       description: "Array of { value: string, label: string } options.",
     },
     placeholder: { type: "string", description: "Placeholder when nothing is selected." },
+    disabled: { type: "boolean", description: "Disable interaction." },
   },
   events: {
     onChange: { args: { value: { type: "string" } } },

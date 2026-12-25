@@ -19,9 +19,12 @@ function toneOf(props: ControlProps): Tone {
   return typeof raw === "string" && TONES.has(raw) ? (raw as Tone) : "primary";
 }
 
+/** Shared Button base classes (motion tokens + focus/disabled states). */
+export const BUTTON_BASE_CLASS =
+  "min-h-11 flex-row items-center justify-center gap-2 rounded-(--radius) px-4 py-2 text-sm font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
+
 function buttonClass(tone: Tone): string {
-  const base =
-    "min-h-11 flex-row items-center justify-center gap-2 rounded-(--radius) px-4 py-2 text-sm font-medium transition-opacity focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
+  const base = BUTTON_BASE_CLASS;
   switch (tone) {
     case "secondary":
       return `${base} border border-border bg-secondary text-secondary-foreground hover:opacity-95 active:opacity-90`;
@@ -66,14 +69,14 @@ function progressTrackClass(tone: Tone): string {
 function progressIndicatorClass(tone: Tone): string {
   switch (tone) {
     case "secondary":
-      return "h-1 w-4 rounded-full bg-secondary-foreground animate-pulse";
+      return "h-1 w-4 rounded-full bg-secondary-foreground animate-pulse motion-reduce:animate-none";
     case "ghost":
-      return "h-1 w-4 rounded-full bg-foreground animate-pulse";
+      return "h-1 w-4 rounded-full bg-foreground animate-pulse motion-reduce:animate-none";
     case "destructive":
-      return "h-1 w-4 rounded-full bg-background animate-pulse";
+      return "h-1 w-4 rounded-full bg-background animate-pulse motion-reduce:animate-none";
     case "primary":
     default:
-      return "h-1 w-4 rounded-full bg-primary-foreground animate-pulse";
+      return "h-1 w-4 rounded-full bg-primary-foreground animate-pulse motion-reduce:animate-none";
   }
 }
 
