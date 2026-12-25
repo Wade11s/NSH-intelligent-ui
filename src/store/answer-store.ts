@@ -24,6 +24,16 @@ import {
   type DiagnosticInput,
 } from "../protocol/diagnostics";
 import { isValidNodeId } from "../protocol/ids";
+import {
+  isFinishReason,
+  parseFrame,
+  type AnswerMeta,
+  type AnswerMetaFrame,
+  type AnswerPatchFrame,
+  type AnswerUsage,
+  type FinishReason,
+  type Frame,
+} from "../protocol/frames";
 import { isValidStateKey } from "../expr/security";
 import {
   buildBindPlan,
@@ -59,27 +69,6 @@ export const DEFAULT_MAX_DATA_SLOT_BYTES = 1_048_576;
 export const DEFAULT_MAX_DATA_SLOTS = 500;
 export const DEFAULT_MAX_DIAGNOSTICS = 100;
 
-export type FinishReason = "stop" | "length" | "abort" | "error";
-const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "abort", "error"];
-
-export function isFinishReason(value: unknown): value is FinishReason {
-  return (
-    typeof value === "string" &&
-    (FINISH_REASONS as readonly string[]).indexOf(value) >= 0
-  );
-}
-
-export interface AnswerUsage {
-  readonly inputTokens?: number;
-  readonly outputTokens?: number;
-}
-
-export interface AnswerMeta {
-  readonly protocol?: string;
-  readonly id?: string;
-  readonly model?: string;
-  readonly tools?: unknown;
-}
 
 export interface AnswerStoreOptions {
   maxAnswerChars?: number;
@@ -167,13 +156,10 @@ function errorMessage(error: unknown): string {
   return typeof error === "string" ? error : "unknown error";
 }
 
-function truncateText(value: string, max = 64): string {
-  return value.length <= max ? value : value.slice(0, max);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+
 
 function isActionPlan(value: unknown): value is ActionPlan {
   if (!isRecord(value)) return false;
@@ -193,42 +179,6 @@ function isBindPlan(value: unknown): value is BindPlan {
   );
 }
 
-function protocolMajor(protocol: string): string | undefined {
-  const slash = protocol.indexOf("/");
-  if (slash <= 0) return undefined;
-  if (protocol.slice(0, slash) !== "iui") return undefined;
-  const rest = protocol.slice(slash + 1);
-  const dot = rest.indexOf(".");
-  const major = dot >= 0 ? rest.slice(0, dot) : rest;
-  return major.length > 0 ? major : undefined;
-}
-
-function parseUsage(value: unknown): AnswerUsage | undefined | null {
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) return null;
-  const usage: { inputTokens?: number; outputTokens?: number } = {};
-  if (value.inputTokens !== undefined) {
-    if (
-      typeof value.inputTokens !== "number" ||
-      !Number.isFinite(value.inputTokens) ||
-      value.inputTokens < 0
-    ) {
-      return null;
-    }
-    usage.inputTokens = value.inputTokens;
-  }
-  if (value.outputTokens !== undefined) {
-    if (
-      typeof value.outputTokens !== "number" ||
-      !Number.isFinite(value.outputTokens) ||
-      value.outputTokens < 0
-    ) {
-      return null;
-    }
-    usage.outputTokens = value.outputTokens;
-  }
-  return usage;
-}
 
 export class AnswerStore {
   readonly maxAnswerChars: number;
@@ -731,125 +681,65 @@ export class AnswerStore {
   // -------------------------------------------------------------------------
 
   /**
-   * Ingest one protocol frame. Invalid frames record `E_FRAME_INVALID` and
-   * return false without throwing; frames after finish/dispose are ignored.
+   * Ingest one protocol frame. Validation and normalization are shared with
+   * the frame codec (`parseFrame`): malformed frames and unknown types record
+   * `E_FRAME_INVALID` and return false without throwing; unknown fields are
+   * ignored with an info diagnostic; frames after finish/dispose are ignored.
    */
   ingest(frame: unknown): boolean {
     if (this.disposed) return false;
     if (this.finishedSignal()) return false;
-    if (!isRecord(frame) || typeof frame.type !== "string") {
-      this.report(E_FRAME_INVALID, "Frame must be an object with a string type");
-      return false;
+    const parsed = parseFrame(frame);
+    for (const diagnostic of parsed.diagnostics) {
+      this.reportDiagnostic(diagnostic);
     }
+    if (!parsed.ok || parsed.frame === undefined) return false;
+    return this.applyFrame(parsed.frame);
+  }
 
+  private applyFrame(frame: Frame): boolean {
     switch (frame.type) {
       case "answer.meta":
-        return this.ingestMeta(frame);
+        return this.applyMetaFrame(frame);
       case "answer.delta":
-        if (typeof frame.text !== "string") {
-          this.report(E_FRAME_INVALID, "answer.delta requires a string text");
-          return false;
-        }
         return this.pushDelta(frame.text);
       case "reasoning.delta":
-        if (typeof frame.text !== "string") {
-          this.report(E_FRAME_INVALID, "reasoning.delta requires a string text");
-          return false;
-        }
         return this.pushReasoning(frame.text);
       case "answer.patch":
-        return this.ingestPatch(frame);
-      case "answer.done": {
-        if (!isFinishReason(frame.finishReason)) {
-          this.report(
-            E_FRAME_INVALID,
-            "answer.done requires finishReason stop|length|abort|error",
-          );
-          return false;
-        }
-        const usage = parseUsage(frame.usage);
-        if (usage === null) {
-          this.report(E_FRAME_INVALID, "answer.done usage must contain numeric tokens");
-          return false;
-        }
-        return this.finish(frame.finishReason, usage);
-      }
+        return this.applyPatchFrame(frame);
+      case "answer.done":
+        return this.finish(frame.finishReason, frame.usage);
       case "answer.error":
-        if (typeof frame.code !== "string" || typeof frame.message !== "string") {
-          this.report(
-            E_FRAME_INVALID,
-            "answer.error requires string code and message",
-          );
-          return false;
-        }
         return this.fail(frame.code, frame.message);
-      default:
-        this.reportDiagnostic(
-          createDiagnostic(E_FRAME_INVALID, "Unknown frame type ignored", {
-            severity: "info",
-            detail: { type: truncateText(frame.type) },
-          }),
-        );
-        return false;
     }
   }
 
-  private ingestMeta(frame: Record<string, unknown>): boolean {
-    if (typeof frame.protocol !== "string") {
-      this.report(E_FRAME_INVALID, "answer.meta requires a string protocol");
-      return false;
-    }
-    const protocol = frame.protocol;
-    if (protocolMajor(protocol) !== "1") {
-      this.reportDiagnostic(
-        createDiagnostic(E_FRAME_INVALID, "Unsupported protocol; parsing as iui/1", {
-          severity: "info",
-          detail: { protocol: truncateText(protocol) },
-        }),
-      );
-    }
-    if (frame.id !== undefined && typeof frame.id !== "string") {
-      this.report(E_FRAME_INVALID, "answer.meta.id must be a string");
-      return false;
-    }
-    if (frame.model !== undefined && typeof frame.model !== "string") {
-      this.report(E_FRAME_INVALID, "answer.meta.model must be a string");
-      return false;
-    }
+  private applyMetaFrame(frame: AnswerMetaFrame): boolean {
     const current = untracked(() => this.metaSignal());
     const next: {
       protocol: string;
       id?: string;
       model?: string;
       tools?: unknown;
-    } = { protocol };
+    } = { protocol: frame.protocol };
     if (current !== undefined) {
       if (current.id !== undefined) next.id = current.id;
       if (current.model !== undefined) next.model = current.model;
       if (current.tools !== undefined) next.tools = current.tools;
     }
-    if (typeof frame.id === "string") next.id = frame.id;
-    if (typeof frame.model === "string") next.model = frame.model;
+    if (frame.id !== undefined) next.id = frame.id;
+    if (frame.model !== undefined) next.model = frame.model;
     if (frame.tools !== undefined) next.tools = frame.tools;
     this.metaSignal.set(next);
     return true;
   }
 
-  private ingestPatch(frame: Record<string, unknown>): boolean {
-    if (typeof frame.key !== "string" || !isValidNodeId(frame.key)) {
-      this.report(E_FRAME_INVALID, "answer.patch requires a valid string key");
-      return false;
-    }
-    const key = frame.key;
+  private applyPatchFrame(frame: AnswerPatchFrame): boolean {
     if (frame.error !== undefined) {
-      if (typeof frame.error !== "string") {
-        this.report(E_FRAME_INVALID, "answer.patch.error must be a string");
-        return false;
-      }
-      return this.patchError(key, frame.error);
+      return this.patchError(frame.key, frame.error);
     }
     if ("data" in frame) {
-      return this.patch(key, frame.data);
+      return this.patch(frame.key, frame.data);
     }
     this.report(E_FRAME_INVALID, "answer.patch requires data or error");
     return false;
