@@ -142,7 +142,6 @@ describe("artifact compiler", () => {
 
   test("timeout kills the process group and drains pipes within a deadline", async () => {
     const shimDir = mkdtempSync(join(tmpdir(), "iui-fake-nsh-"));
-    const originalPath = process.env.PATH ?? "";
     const parentPidFile = join(shimDir, "parent.pid");
     const childPidFile = join(shimDir, "child.pid");
     let parentPid = 0;
@@ -159,9 +158,14 @@ describe("artifact compiler", () => {
       const shimPath = join(shimDir, "nsh");
       writeFileSync(shimPath, shim, "utf8");
       chmodSync(shimPath, 0o755);
-      process.env.PATH = `${shimDir}:${originalPath}`;
       const started = Date.now();
-      const result = await compileTsxArtifact(SAMPLE_ARTIFACT_TSX, { timeoutMs: 300 });
+      // Inject the shim by absolute path rather than mutating the process-wide
+      // PATH: Bun caches executable resolution per process, so a PATH edit can
+      // be bypassed once a real "nsh" spawn happened earlier in the same run.
+      const result = await compileTsxArtifact(SAMPLE_ARTIFACT_TSX, {
+        timeoutMs: 300,
+        nshCommand: shimPath,
+      });
       const elapsed = Date.now() - started;
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.error).toBe("Artifact compile timed out");
@@ -177,7 +181,6 @@ describe("artifact compiler", () => {
       expect(isProcessAlive(parentPid)).toBe(false);
       expect(isProcessAlive(childPid)).toBe(false);
     } finally {
-      process.env.PATH = originalPath;
       for (const pid of [parentPid, childPid]) {
         if (isProcessAlive(pid)) {
           try {

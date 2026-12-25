@@ -46,6 +46,11 @@ export interface ArtifactCompilerOptions {
   timeoutMs?: number;
   /** Maximum artifact source bytes (default 64 KiB). */
   maxSourceBytes?: number;
+  /**
+   * Command used to invoke the NSH CLI (default "nsh"). Tests may pass an
+   * absolute shim path so they never depend on PATH resolution.
+   */
+  nshCommand?: string;
 }
 
 export type CompileResult =
@@ -360,14 +365,16 @@ async function runNsh(
   args: string[],
   cwd: string,
   timeoutMs: number,
+  nshCommand = "nsh",
 ): Promise<ToolRunResult> {
   const started = Date.now();
   let proc: ReturnType<typeof Bun.spawn>;
   try {
-    proc = Bun.spawn(["nsh", ...args], {
+    proc = Bun.spawn([nshCommand, ...args], {
       cwd,
-      // Snapshot the current environment so a test PATH shim resolves; the
-      // child only receives the server's own environment, never client input.
+      // Snapshot the current environment (including .env.local values loaded by
+      // Bun); the child only receives the server's own environment, never client
+      // input. Tests inject a shim path via options.nshCommand.
       env: { ...process.env },
       stdin: "ignore",
       stdout: "pipe",
@@ -520,7 +527,12 @@ export async function compileTsxArtifact(
   try {
     tempDir = createSourceDir(tsxSource, options.outRoot, false);
     const buildOut = join(tempDir, "build-out");
-    const run = await runNsh(["build", "App.tsx", "--out", buildOut], tempDir, timeoutMs);
+    const run = await runNsh(
+      ["build", "App.tsx", "--out", buildOut],
+      tempDir,
+      timeoutMs,
+      options.nshCommand ?? "nsh",
+    );
     const warnings = parseWarnings(run.stdout, run.stderr, tempDir);
     if (run.timedOut) {
       return {
@@ -615,6 +627,7 @@ export async function packageTsxArtifact(
       ["package", "App.tsx", "--target", "web", "--out", webOut],
       tempDir,
       timeoutMs,
+      options.nshCommand ?? "nsh",
     );
     const warnings = parseWarnings(run.stdout, run.stderr, tempDir);
     if (run.timedOut) {
