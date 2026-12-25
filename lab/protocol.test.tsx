@@ -173,6 +173,24 @@ test("default diagnostic cap is 100", () => {
   expect(collector.suppressedCount).toBe(21);
 });
 
+test("diagnostic collector stops growing bookkeeping after the cap", () => {
+  const collector = new DiagnosticCollector({ maxDiagnostics: 5 });
+  for (let i = 0; i < 5000; i++) {
+    collector.report("W_UNKNOWN_PROP", `prop ${i}`, { attr: `p${i}` });
+  }
+  const list = collector.list();
+  expect(list).toHaveLength(5);
+  expect(list[3].message).toBe("prop 3");
+  expect(list[4].code).toBe(W_DIAGNOSTIC_LIMIT);
+  expect(collector.suppressedCount).toBe(4996);
+  expect(collector.limitReached).toBe(true);
+
+  collector.clear();
+  expect(collector.size).toBe(0);
+  expect(collector.suppressedCount).toBe(0);
+  expect(collector.report("W_UNKNOWN_PROP", "again")).toBe(true);
+});
+
 test("component spec validation rejects malformed specs", () => {
   expect(validateComponentSpec(cardSpec)).toEqual([]);
 
