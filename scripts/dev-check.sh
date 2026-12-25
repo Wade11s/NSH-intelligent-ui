@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+echo "==> audit-no-eval"
+bash scripts/audit-no-eval.sh
+
+echo "==> nsh check (lab)"
+(cd lab && nsh check --format json .)
+
+echo "==> nsh build (lab)"
+nsh build lab/App.tsx
+
+echo "==> nsh test (lab, hardened headless)"
+(cd lab && nsh test)

@@ -29,7 +29,7 @@ The product form is a distributable **TSX nshm (`nsh-intelligent-ui`)**, plus an
 | Decision | Answer |
 |---|---|
 | Platforms | **macOS desktop + Web browser only** for the initial release. iOS / Android / Linux / Windows / TUI are out of scope (code stays platform-neutral; untested targets are not claimed). |
-| NSH version | Local major line: **`nsh 0.10.x`** (manifest range `>=0.10 <0.11`). |
+| NSH version | Local major line: **`nsh 0.10.x`** (manifest range `>=0.10, <0.11`). |
 | Language | **Pure TSX only. No Rust crates/nshm in the initial version.** |
 | Web gate | **Web is part of the P0 completion gate** (requires `nsh component add web`). |
 | Diff component | **`Diff` is P0 required** (not a stretch item). |
@@ -114,7 +114,7 @@ NSH-intelligent-ui/
 ├── tests/
 │   ├── fixtures/             # golden valid/invalid/adversarial corpora
 │   └── traces/               # recorded real-model traces (small, replayable)
-├── scripts/                  # agent-browser automation, screenshot archive, etc.
+├── scripts/                  # Ego Lite (ego-browser) automation, screenshot archive, etc.
 └── (future/, not in initial TSX-only release: sandbox nshm, mobile verification, artifact loader)
 ~~~
 
@@ -131,7 +131,7 @@ NSH-intelligent-ui/
 
 ### 2.4 Dependencies and boundaries
 
-- **Dependencies**: `nsh >=0.10 <0.11`; `nsh/base` (TextView, Button, Slider, Switch, Input, Select, Checkbox, Progress, AlertDialog, DiffView, ...); `nsh/base/plot` (Chart implementation).
+- **Dependencies**: `nsh >=0.10, <0.11`; `nsh/base` (TextView, Button, Slider, Switch, Input, Select, Checkbox, Progress, AlertDialog, DiffView, ...); `nsh/base/plot` (Chart implementation).
 - **Not depended on**: `nsh-longbridge`, `shadcn-nsh`, `nsh-extra`. Hosts using them can override built-in component implementations.
 - **Tested platforms (initial release)**: macOS desktop (AppKit) and Web browser. The library code SHOULD stay platform-neutral, but other targets are not claimed until verified.
 - **No NSH forks**: upstream NSH defects are reported/fixed via upstream PRs per NSH rules; this project adapts at the app/library layer only.
@@ -364,7 +364,7 @@ Transport-agnostic **Frame** (JSON object), sent by SSE by default (`data: <json
 
 - Protocol major version tracks the library major: `iui/1` (stable during P0 / `0.x`; breaking field changes bump to `iui/2`).
 - Backward compatibility: new diagnostic codes, components, and optional Frame fields are compatible changes; clients SHOULD ignore unknown Frame `type` and unknown fields, emitting an info diagnostic rather than crashing.
-- NSH range: manifest `"nsh": ">=0.10 <0.11"` (local 0.10.x major line).
+- NSH range: manifest `"nsh": ">=0.10, <0.11"` (local 0.10.x major line).
 
 ---
 
@@ -539,13 +539,13 @@ export interface IntelligentAnswerProps {
 | `nsh` | 0.10.1 (`/opt/homebrew/bin/nsh`) | Verified `nsh build` (4-48 ms for one file) and hardened `nsh test` (`eval` throws) |
 | Real models | Local Magpie gateway `http://127.0.0.1:3425`, 21 models (Kimi k3.2-flash/k3.1-pro, DeepSeek v4.1-flash, GLM-5.4/5.3, Gemini-4-neon, Grok-4.7, Qwen4, Mistral, ...) | SSE + `reasoning_content`/`content` verified; small `max_tokens` can be spent entirely on reasoning leaving empty content |
 | Real tools | Open-Meteo (free, no key), TinyFish (`TINYFISH_API_KEY` present) | Called server-side only; keys never reach the client |
-| Toolchain | Bun, Node, cargo/rustc, Xcode 27, docker, agent-browser | Available for gateway/automation/screenshots |
+| Toolchain | Bun, Node, cargo/rustc, Xcode 27, docker, Ego Lite (`ego-browser` skill) | Available for gateway/automation/screenshots |
 | To install | `nsh component add web` (in scope, approved), `nsh component add macos-linker` (needed for packaging), iOS simulator/Android (deferred) | Requires approval before execution |
 
 ### 8.2 Lab and gateway responsibilities
 
 - `lab/`: real chat host with scenario sidebar (golden prompts + plain chit-chat + form + failure injection), model picker (21 from gateway `/models`), gateway URL config (`127.0.0.1:8788`), stop/retry, collapsible reasoning panel (`reasoning.delta` never enters the answer area), debug drawer (raw text / normalized / plans / diagnostics / state / logic function table with budget counters / Canvas command counts), theme toggle, `List`-based conversation with messageId <-> `AnswerStore` mapping and disposal, and at least one host domain component. Uses `nsh add --path ..`; ships permissive-dev and restricted `nsh.json` capability sets.
-- `server/gateway.ts` (Bun, `0.0.0.0:8788`): `/models`, `/answer` (live SSE proxy to Magpie), `/replay/:id`, `/health`, honeypot `/honey` (logs all methods); records JSONL traces; query-based fault injection (`chunk`, `jitter`, `burst`, `abortAt`, `maxTokens`).
+- `server/gateway.ts` (Bun, `127.0.0.1:8788` by default; `GATEWAY_HOST=0.0.0.0` only when explicitly testing other devices): `/models`, `/answer` (live SSE proxy to Magpie), `/replay/:id`, `/health`, honeypot `/honey` (logs all methods); records JSONL traces; query-based fault injection (`chunk`, `jitter`, `burst`, `abortAt`, `maxTokens`).
 - **Trace format (v1)**: first line `{type:"trace.header", version:1, prompt, model, mode}`; then `{t: <ms offset>, type: <Frame or "reasoning.delta">, ...fields}`. Replay strictly advances by adjacent `t` deltas (in `nsh test`, use manual clock `open(..., { clock: {} })` + `app.clock.runFor`).
 - Networking: Magpie only listens on `127.0.0.1:3425`; simulators/phones (future) use the gateway's `8788` port; never expose Magpie to the LAN.
 
@@ -562,11 +562,13 @@ export interface IntelligentAnswerProps {
 
 **Failure-mode matrix (must test)**: mid-stream abort; `length` truncation; partial tag holdback; unknown tags; bad props; expression parse/eval errors; component implementation throws; blocked image URL; tool failure/timeout; invalid chart JSON; oversized answers; logic parse errors / budget overflow (infinite `while` hits `E_LOGIC_BUDGET` and rolls back) / read-only violation (`W_LOGIC_WRITE_IN_EXPR`) / unknown draw function / Canvas op overflow / raw color rejected; 50-message list recycling + auto-follow at bottom vs user scrolled up; IME/composition input during streaming.
 
+**Test priority**: run `nsh test` first (L1/L2, hardened headless with manual clock); e2e (L3/L4/L5) comes after. Web pages are verified with **Ego Lite** (read the `ego-browser` skill; `ego-browser nodejs`), NOT `agent-browser`.
+
 **Test levels**:
 - **L1 pure logic (`nsh test` hardened, no UI)**: lexer split invariants, expressions/actions, IU-Logic parser/interpreter/budgets/transactions/read-only mode, Canvas command recorder, store, frame codec, checkAnswer, prompt snapshots.
 - **L2 headless UI (`nsh test` + `open()` + manual clock)**: rendering, `app.press/type/drag/scroll/waitFor/texts/accessibility/viewStyle/layout`, ErrorBoundary, state preservation, trace replay, `app.clock.runFor()`.
 - **L3 real macOS window/package**: `nsh run` (AppKit) + `nsh test --attach`; `nsh package --target macos` (needs `macos-linker`) verifying hardening and restricted capabilities.
-- **L4 Web real browser**: `nsh run --target web` + `agent-browser` scripts + strict CSP + screenshots; verify browser-level channels (`<img>`, fetch) are blocked by CSP too.
+- **L4 Web real browser**: `nsh run --target web` + Ego Lite (`ego-browser` skill) automation scripts + strict CSP + screenshots; verify browser-level channels (`<img>`, fetch) are blocked by CSP too.
 - **L5 real model/tool**: lab + gateway + Magpie; multi-model eval (IU-040); red-team honeypot (IU-041).
 - **L6 mobile**: deferred (out of initial scope).
 
