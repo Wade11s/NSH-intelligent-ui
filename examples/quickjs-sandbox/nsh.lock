@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "iui-sandbox",
+      "version": "0.1.0",
+      "path": "../../ext/iui-sandbox",
+      "module": "iui-sandbox"
+    }
+  ]
+}
