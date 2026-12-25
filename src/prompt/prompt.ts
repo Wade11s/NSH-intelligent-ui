@@ -18,7 +18,7 @@ import { builtinSpecs } from "./builtin-specs";
 import { BUILTIN_EXAMPLES, type PromptExample } from "./examples";
 
 /** Cache-busting prompt contract version (bump on prompt format changes). */
-export const PROMPT_VERSION = "iui/1.prompt.1";
+export const PROMPT_VERSION = "iui/1.prompt.6";
 
 export type PromptSpecInput =
   | readonly ComponentSpec[]
@@ -457,6 +457,11 @@ export function buildSystemPrompt(options: SystemPromptOptions = {}): string {
       "- Use low-level primitives `Box`, `Text`, and `Canvas` plus a `logic` block for",
       "  unanticipated layouts, custom diagrams, or derived computations that no widget covers.",
       "- Keep interactive answers focused: use at most 1-2 primary interactive blocks per answer.",
+      "- Answer directly and concisely: keep any hidden reasoning brief so the token budget is",
+      "  spent on the final answer instead of being truncated before content is emitted.",
+      "- When asked for a custom layout, dashboard, or diagram with Box/Text/Canvas primitives,",
+      "  actually use a `Box` container (nested `direction`/`gap`/`pad`/`width` props) instead",
+      "  of relying only on preset `Row`/`Card` grids.",
     ].join("\n"),
   );
 
@@ -517,6 +522,11 @@ export function buildSystemPrompt(options: SystemPromptOptions = {}): string {
       "  Logic blocks are hidden from rendered output and compiled before controls run.",
       "- Place the `logic` block BEFORE any control, expression, or Canvas that calls its",
       "  functions.",
+      "- Do not use action names (`set`, `toggle`, `inc`, `reset`, `call`, `emit`) or",
+      "  runtime roots (`state`, `data`, `answer`, `props`) as logic local variables,",
+      "  parameters, or function names. Also avoid `seq` as a local variable or function",
+      "  name: `seq` is not a logic builtin and calls to `seq()` in logic are rejected.",
+      "  Prefer descriptive names such as `amount`, `value`, `total`, `safeIncome`, `taxOwed`.",
       "- Allowed statements: `const`/`let` declarations, local assignments (`=`, `+=`, `-=`),",
       "  `state.x = expr`, `if`/`else`, `for`, `while`, `return`, `break`, `continue`, action",
       "  statements (`set`, `toggle`, `inc`, `reset`, `call`, `emit`), and expression statements.",
@@ -524,6 +534,16 @@ export function buildSystemPrompt(options: SystemPromptOptions = {}): string {
       "  functions/closures, `eval`/`Function`, `import`/`require`, timers, regex, `Date`,",
       "  randomness, DOM/NSH host APIs, network, and storage. Host interaction is only via",
       "  `call`/`emit` action statements.",
+      "- Inside `logic` blocks call the bare builtin functions directly: `round(...)`,",
+      "  `min(...)`, `max(...)`, `abs(...)`, `floor(...)`, `ceil(...)`, `clamp(...)`.",
+      "  `Math.*` (including `Math.round`, `Math.min`, `Math.cos`) is NOT accepted inside",
+      "  `logic` blocks. Attribute/inline expressions additionally accept only `Math.round`,",
+      "  `Math.floor`, `Math.ceil`, `Math.abs`, `Math.min`, `Math.max`, `Math.pow`, `Math.sqrt`.",
+      "  `Math.PI` is not available: in logic blocks it fails to compile; in inline",
+      "  expressions it evaluates to nothing. Use a literal such as 3.14159.",
+      "  Trigonometry functions (`Math.cos`, `Math.sin`, `Math.tan`, `Math.atan2`) are not",
+      "  in the allowlist either; for arcs/circles use small precomputed numeric tables or",
+      "  hand-written constant coordinates.",
       "- Modes: action mode (from event props) commits buffered state writes only on normal",
       "  return; read-only expression mode rejects state writes/actions; Canvas draw mode is",
       "  read-only for state/actions but may emit Canvas drawing commands.",
