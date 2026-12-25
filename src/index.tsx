@@ -4,3 +4,4 @@ export const PROTOCOL_VERSION = "iui/1";
 export * from "./protocol/index";
 export * from "./expr/index";
 export * from "./store/index";
+export * from "./stream/index";
