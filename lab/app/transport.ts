@@ -332,6 +332,15 @@ function traceDiagnostics(value: unknown): GatewayTraceDiagnostic[] {
   return list;
 }
 
+function traceEntries(value: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(value)) return [];
+  const list: Array<Record<string, unknown>> = [];
+  for (const item of value) {
+    if (isPlainRecord(item)) list.push(item);
+  }
+  return list;
+}
+
 function traceStats(value: unknown): GatewayTraceStats | undefined {
   if (!isPlainRecord(value)) return undefined;
   const stats: GatewayTraceStats = {};
@@ -387,5 +396,6 @@ export async function fetchTrace(
     stats: traceStats(payload.stats),
     diagnostics: traceDiagnostics(payload.diagnostics),
     frames: Array.isArray(payload.frames) ? payload.frames.length : 0,
+    entries: traceEntries(payload.entries),
   };
 }

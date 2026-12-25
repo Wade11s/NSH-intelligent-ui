@@ -22,8 +22,12 @@ export const LAB_PROMPT_TOOLS: PromptToolsInput = {
   },
   "image.search": {
     description:
-      "Search for an https image URL by query (gateway server-side tool). Returns src/url/alt.",
-    args: { query: "string" },
+      'Search the web for an https image (gateway server-side tool). Use as source on <Image id="eiffel" source="image.search" args={{ query: "Eiffel Tower" }} alt="Eiffel Tower" /> right after a one-line heading. Returns { src, url, alt, results } where src/url is an allowlisted https image URL.',
+    args: {
+      query: 'string (image search query, e.g. "Eiffel Tower"; use query, not q or a nested object)',
+      alt: "string (optional alt text; defaults to query)",
+      count: "number (optional 1..10 results; default 3)",
+    },
   },
 };
 

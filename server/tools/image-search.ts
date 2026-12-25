@@ -568,12 +568,12 @@ export function createImageSearchTool(
 
   return {
     description:
-      "Search the web for images and return https image URLs (TinyFish).",
+      'Search the web for an https image (TinyFish). Use as source on <Image id="eiffel" source="image.search" args={{ query: "Eiffel Tower" }} alt="Eiffel Tower" /> right after a one-line heading; returns { src, url, alt, results } where src/url is an https image URL.',
     args: {
-      query: "string (search query, max 200 chars)",
-      q: "string (alias for query)",
-      alt: "string (optional alt text)",
-      count: "number (1..10, default 3)",
+      query: 'string (image search query, e.g. "Eiffel Tower"; max 200 chars; use query, not q)',
+      q: "string (optional alias for query)",
+      alt: "string (optional alt text; defaults to query)",
+      count: "number (optional 1..10 results; default 3)",
     },
     timeoutMs,
     run: async (args, ctx): Promise<ImageSearchResult> => {
