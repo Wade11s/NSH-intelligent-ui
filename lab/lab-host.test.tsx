@@ -21,6 +21,7 @@ import { streamDirectScenario } from "./app/direct";
 import { collectLogicSummary, configuredBudgetText } from "./app/debug";
 import { buildGatewayMessages, labSystemPrompt } from "./app/prompt";
 import { createLabClientTools } from "./app/client-tools";
+import { wmoLabel } from "./app/weather";
 
 async function tick(ms = 5): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -318,7 +319,7 @@ test("L1 ClientSourceScheduler aborts in-flight tools and suppresses late patche
   store.dispose();
 });
 
-test("L1 direct client tools: weather.forecast calls Open-Meteo with injected fetch and samples are deterministic", async () => {
+test("L1 direct client tools: weather.forecast returns real schema and samples are deterministic", async () => {
   const urls: string[] = [];
   const fetchImpl: FetchLike = async (input) => {
     const url = String(input);
@@ -349,9 +350,12 @@ test("L1 direct client tools: weather.forecast calls Open-Meteo with injected fe
     unknown
   >;
   expect(forecast.city).toBe("Seattle");
-  expect(forecast.temperature).toBe(17.5);
+  expect(forecast.temperatureC).toBe(17.5);
+  expect(forecast.value).toBe(17.5);
   expect(forecast.humidity).toBe(64);
-  expect(forecast.condition).toBe("Partly cloudy");
+  expect(forecast.windKmh).toBe(12);
+  expect(forecast.weatherCode).toBe(2);
+  expect(wmoLabel(2)).toBe("Partly cloudy");
   expect(urls).toHaveLength(2);
   expect(urls[0]).toContain("geocoding-api.open-meteo.com");
   expect(urls[1]).toContain("api.open-meteo.com");
@@ -360,7 +364,8 @@ test("L1 direct client tools: weather.forecast calls Open-Meteo with injected fe
     string,
     unknown
   >;
-  expect(sample.temperature).toBe(21);
+  expect(sample.temperatureC).toBe(21);
+  expect(sample.value).toBe(21);
   const image = tools["image.search"]({ query: "Eiffel Tower" }, {}) as Record<
     string,
     unknown
