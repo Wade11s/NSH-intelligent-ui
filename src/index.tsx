@@ -64,3 +64,19 @@ export {
   type RunCanvasDrawOptions,
   type RunCanvasDrawWithRunnerOptions,
 } from "./ui/canvas-recorder";
+
+// Data display components (SPEC §5.3): Stat, Progress, Chart, Diff, Image.
+export { StatImpl } from "./ui/stat";
+export { ProgressImpl } from "./ui/progress";
+export { ChartImpl } from "./ui/chart";
+export { DiffImpl } from "./ui/diff";
+export { ImageImpl } from "./ui/image";
+export {
+  statSpec,
+  progressSpec,
+  chartSpec,
+  diffSpec,
+  imageSpec,
+  displayComponents,
+  type DisplayComponents,
+} from "./ui/specs-display";

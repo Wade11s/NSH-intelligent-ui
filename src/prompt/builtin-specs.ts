@@ -437,7 +437,8 @@ const chartSpec = defineComponentSpec({
     },
     data: {
       type: "json",
-      description: "Chart data object/array via data={...} or a source tool.",
+      description:
+        "Chart data object/array via data={...} or a source tool. Line and area render multiple { series }; bar, pie and scatter render the first series.",
     },
     title: { type: "string", description: "Chart title." },
     xLabel: { type: "string", description: "X-axis label." },

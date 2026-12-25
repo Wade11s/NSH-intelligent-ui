@@ -12,7 +12,7 @@ test("basic: markdown, host components, chart and hidden logic render", async ()
   await app.waitFor("text:Host component ready #5");
   await app.waitFor("text:Card Title");
   await app.waitFor("text:Inside card bold.");
-  await app.waitFor("text:Sales (bar, 3 points)");
+  await app.waitFor("role:image[Sales (bar chart)]");
   await app.waitFor("text:{not json}");
   expect(app.texts().join("\n")).not.toContain("SHOULD_NOT_RENDER");
 });

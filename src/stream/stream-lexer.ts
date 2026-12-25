@@ -1290,9 +1290,23 @@ export class StreamLexer {
     }
 
     if (spec !== undefined) {
+      // A source-bound component receives its data through the data slot; the
+      // patch-provided props below are optional when `source` is present.
+      const sourceBound = spec.source === true && attrs["source"] !== undefined;
       for (const propName of Object.keys(spec.props)) {
         const propSpec = spec.props[propName];
-        if (propSpec.required === true && attrs[propName] === undefined) {
+        const sourceProvided =
+          sourceBound &&
+          (propName === "value" ||
+            propName === "data" ||
+            propName === "before" ||
+            propName === "after" ||
+            propName === "src");
+        if (
+          propSpec.required === true &&
+          attrs[propName] === undefined &&
+          !sourceProvided
+        ) {
           addNodeDiagnostic(
             createDiagnostic(
               W_PROP_REQUIRED,
