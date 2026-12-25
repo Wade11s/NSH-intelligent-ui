@@ -1,0 +1,15 @@
+{
+  "name": "TSX Artifact Host",
+  "id": "io.github.wade11s.iui-tsx-artifact-host",
+  "version": "0.1.0",
+  "build": 1,
+  "web": {
+    "host": "./host.js"
+  },
+  "capabilities": {
+    "host": ["artifact.*"],
+    "network": {
+      "hosts": ["127.0.0.1", "localhost"]
+    }
+  }
+}
