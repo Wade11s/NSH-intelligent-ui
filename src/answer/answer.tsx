@@ -77,6 +77,7 @@ import {
   StreamLexer,
   type StreamLexerSnapshot,
 } from "../stream/stream-lexer";
+import { ChartImpl } from "../ui/chart";
 import type {
   AnswerSource,
   CanvasRunner,
@@ -113,6 +114,7 @@ interface AnswerRuntime {
   renderCustom(node: TextViewCustomNode, surfaceTone?: () => string): JSX.Element;
   extensions: MarkdownExtension[];
   onLinkPress(event: TextViewLinkPressEvent): void;
+  allowedImageHosts?: readonly string[];
   renderImage(image: TextViewImage, context: TextViewImageContext): JSX.Element;
   onEvent?: (event: ActionEvent) => void | Promise<void>;
   tools?: Record<string, ToolFn>;
@@ -445,64 +447,127 @@ function ExpressionView(props: {
   return <Text class={toneClass()}>{display()}</Text>;
 }
 
-interface ParsedChart {
-  kind: "valid" | "invalid";
-  summary?: string;
+interface ParsedChartConfig {
+  type: "line" | "bar" | "area" | "pie" | "scatter";
+  data: unknown;
+  title?: string;
+  xLabel?: string;
+  yLabel?: string;
+  height?: number;
+  emptyText?: string;
 }
 
-function parseChart(text: string): ParsedChart {
+const CHART_BLOCK_TYPES = ["line", "bar", "area", "pie", "scatter"] as const;
+type ChartBlockType = (typeof CHART_BLOCK_TYPES)[number];
+
+function chartBlockType(value: unknown): ChartBlockType {
+  return typeof value === "string" &&
+    (CHART_BLOCK_TYPES as readonly string[]).indexOf(value) >= 0
+    ? (value as ChartBlockType)
+    : "line";
+}
+
+function parseChartConfig(text: string): ParsedChartConfig | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    return { kind: "invalid" };
+    return undefined;
   }
   if (Array.isArray(parsed)) {
-    return { kind: "valid", summary: `Chart (${parsed.length} points)` };
+    return { type: "line", data: parsed };
   }
-  if (parsed !== null && typeof parsed === "object") {
-    const record = parsed as Record<string, unknown>;
-    const type = typeof record.type === "string" ? record.type : "chart";
-    const title = typeof record.title === "string" ? record.title : "";
-    const data = record.data;
-    let points = 0;
-    if (Array.isArray(data)) points = data.length;
-    else if (data !== null && typeof data === "object") {
-      points = Object.keys(data as Record<string, unknown>).length;
-    }
-    const summary = title
-      ? `${title} (${type}, ${points} points)`
-      : `Chart (${type}, ${points} points)`;
-    return { kind: "valid", summary };
+  if (parsed === null || typeof parsed !== "object") return undefined;
+  const record = parsed as Record<string, unknown>;
+  const type = chartBlockType(record.type);
+  const data = record.data !== undefined ? record.data : record;
+  const title =
+    typeof record.title === "string" && record.title.length > 0
+      ? record.title
+      : undefined;
+  const config: ParsedChartConfig = { type, data };
+  if (title !== undefined) config.title = title;
+  if (typeof record.xLabel === "string") config.xLabel = record.xLabel;
+  if (typeof record.yLabel === "string") config.yLabel = record.yLabel;
+  if (
+    typeof record.height === "number" &&
+    Number.isFinite(record.height)
+  ) {
+    config.height = record.height;
   }
-  return { kind: "valid", summary: "Chart" };
+  if (typeof record.emptyText === "string") {
+    config.emptyText = record.emptyText;
+  }
+  return config;
 }
 
 function ChartBlock(props: { text: string; runtime: AnswerRuntime }) {
-  const parsed = computed(() => parseChart(props.text));
+  const parsed = computed(() => parseChartConfig(props.text));
+
+  const renderChart = (config: ParsedChartConfig): JSX.Element => {
+    const specProps = specPropsOf(props.runtime.getSpec("Chart"));
+    const nodeProps: Record<string, unknown> = Object.create(null);
+    if (specProps !== undefined) {
+      for (const name of Object.keys(specProps)) {
+        const propSpec = specProps[name];
+        if (
+          propSpec !== null &&
+          typeof propSpec === "object" &&
+          propSpec.default !== undefined
+        ) {
+          nodeProps[name] = propSpec.default;
+        }
+      }
+    }
+    nodeProps.type = config.type;
+    nodeProps.data = () => config.data;
+    if (config.title !== undefined) nodeProps.title = config.title;
+    if (config.xLabel !== undefined) nodeProps.xLabel = config.xLabel;
+    if (config.yLabel !== undefined) nodeProps.yLabel = config.yLabel;
+    if (config.height !== undefined) nodeProps.height = config.height;
+    if (config.emptyText !== undefined) nodeProps.emptyText = config.emptyText;
+    nodeProps.state = props.runtime.store.stateApi;
+    nodeProps.key = "chart";
+    nodeProps.id = "chart";
+    const impl = props.runtime.getImpl("Chart") ?? ChartImpl;
+    return <ComponentHost impl={impl} nodeProps={nodeProps} />;
+  };
 
   const body = (): JSX.Element => {
-    const chart = parsed();
-    if (chart.kind === "valid") {
+    const config = parsed();
+    if (config === undefined) {
+      if (props.runtime.isStreaming()) {
+        return (
+          <View class="w-full gap-2 rounded-(--radius) border border-border bg-card p-3">
+            <View class="h-4 w-1/3 rounded-sm bg-muted animate-pulse" />
+            <View class="h-32 w-full rounded-(--radius) bg-muted animate-pulse" />
+            <Text class="text-xs text-muted-foreground">Loading chart…</Text>
+          </View>
+        );
+      }
       return (
-        <Text class="text-sm font-medium text-card-foreground">
-          {chart.summary ?? "Chart"}
-        </Text>
+        <View class="w-full rounded-(--radius) border border-border bg-card p-3">
+          <Text class="font-mono text-xs text-foreground">{props.text}</Text>
+        </View>
       );
     }
-    if (props.runtime.isStreaming()) {
-      return <Text class="text-sm text-muted-foreground">Loading chart…</Text>;
-    }
     return (
-      <Text class="font-mono text-xs text-foreground">{props.text}</Text>
+      <ErrorBoundary
+        fallback={(error) => (
+          <ErrorFallback
+            runtime={props.runtime}
+            name="Chart"
+            nodeKey="chart"
+            error={error}
+          />
+        )}
+      >
+        {renderChart(config)}
+      </ErrorBoundary>
     );
   };
 
-  return (
-    <View class="rounded-(--radius) border border-border bg-card p-3">
-      {body()}
-    </View>
-  );
+  return body();
 }
 
 // ---------------------------------------------------------------------------
@@ -671,15 +736,26 @@ function AnswerNode(props: {
   }
 
   // Static required-prop check (the lexer reports W_PROP_REQUIRED too).
+  // Source-bound components may receive value/data/before/after/src from the
+  // data slot instead of a model-authored attribute.
+  const sourceBound = spec?.source === true && plan.attrs["source"] !== undefined;
   if (specProps !== undefined) {
     for (const propName of Object.keys(specProps)) {
       const propSpec = specProps[propName];
+      const sourceProvided =
+        sourceBound &&
+        (propName === "value" ||
+          propName === "data" ||
+          propName === "before" ||
+          propName === "after" ||
+          propName === "src");
       if (
         propSpec !== null &&
         typeof propSpec === "object" &&
         propSpec.required === true &&
         plan.attrs[propName] === undefined &&
-        propSpec.default === undefined
+        propSpec.default === undefined &&
+        !sourceProvided
       ) {
         return (
           <PlaceholderCard
@@ -930,6 +1006,13 @@ function AnswerNode(props: {
     "reportDiagnostic",
     (diagnostic: Diagnostic) => runtime.reportDiagnostic(diagnostic),
   );
+  setValue("imageUrlAllowed", (url: string) => {
+    const trimmed = typeof url === "string" ? url.trim() : "";
+    return (
+      trimmed.length > 0 &&
+      isAllowedImageUrl(trimmed, runtime.allowedImageHosts ?? [])
+    );
+  });
   if (props.surfaceTone !== undefined) setValue("surfaceTone", props.surfaceTone);
   if (plan.kind === "group") {
     const blocks = nodeBlocks(node);
@@ -1451,6 +1534,7 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
       dispatchCustomNode(node, runtime, surfaceTone),
     extensions,
     onLinkPress: handleLinkPress,
+    ...(allowedImageHosts !== undefined ? { allowedImageHosts } : {}),
     renderImage: (image, _context) => {
       const src = normalizeUrl(image?.src);
       const hosts = Array.isArray(allowedImageHosts) ? allowedImageHosts : [];
