@@ -15,6 +15,12 @@ Closes #<issue>
 <commands + key output / --trace numbers>
 ```
 
+## Review
+
+- [ ] Reviewer model: `magpie/auto/kimi-k3.2-flash` (reviewer subagent, `open-code-review-delegate` skill)
+- [ ] `open-code-review-delegate` findings summary: <findings or "none">
+- [ ] High/critical findings resolved: yes/no
+
 ## Risks / Notes
 
 <!-- Known limitations, deferred items, follow-up issues. -->

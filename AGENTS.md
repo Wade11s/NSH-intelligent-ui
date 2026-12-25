@@ -32,7 +32,7 @@ This file is the project-level guide for coding agents working in this repositor
 - For any UI work read `nsh-design-guides` and follow its checklist + motion inventory (`lab/DESIGN.md`).
 - Web pages are verified with **Ego Lite** (read the `ego-browser` skill; use `ego-browser nodejs`). **Do not use `agent-browser` for Web pages.**
 - External web research (if needed): TinyFish skill (`tinyfish search/fetch`); do not use `curl`/`wget` for web search. `curl` to localhost health endpoints is fine.
-- Reviews: use the `open-code-review-delegate` skill when performing review tasks.
+- Reviews: use the `open-code-review-delegate` skill when performing review tasks (mandatory for the reviewer subagent; see "Agent roles and delegation").
 
 ## Canonical commands
 
@@ -73,7 +73,7 @@ bun server/check.ts --spec ... file.md
 - **Branch**: `iu-<issue-number>-<slug>` from `main`. **Never push to `main` directly; never force-push.**
 - **One issue per PR**; PR title follows Conventional Commits; PR body uses the template and ends with `Closes #<n>`. Conventional commit types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`.
 - **Verification before PR ready**: `bash scripts/dev-check.sh`, `nsh build` zero warnings, UI screenshots (light/dark) inspected, security audit, updated tests. Commit at most a few key screenshots under `docs/qa/screens/` (full matrix stays in ignored `lab-artifacts/qa/`).
-- **Merge policy (option B)**: agent self-reviews (use `open-code-review-delegate` when available), waits for CI check `dev-check` to pass, then auto **squash-merges** the PR, deletes the branch, and confirms the linked Issue closed. No human approval is required for routine P0 issues.
+- **Merge policy (option B)**: every PR is reviewed by the reviewer subagent (see "Agent roles and delegation"), the orchestrator confirms the findings are resolved, waits for CI check `dev-check` to pass, then auto **squash-merges** the PR, deletes the branch, and confirms the linked Issue closed. No human approval is required for routine P0 issues.
 - **Pause and ask the user** (via GitHub Issue comment) ONLY when:
   1. a change would alter the public protocol/schema/security boundary or SPEC acceptance criteria;
   2. a new dependency (npm/Rust/nshm), new secret/key, or unapproved install/download is needed;
@@ -82,6 +82,14 @@ bun server/check.ts --spec ... file.md
 - Otherwise **continue automatically** to the next dependency-satisfied Issue in milestone order. Report to the user at the end of each milestone (M0, M1, M2, M3, M4).
 - **SPEC "to verify" items**: if a minimal experiment contradicts a "to verify" assumption (e.g., `TextView` nesting, `fetch` streaming body, exports path compatibility, NSH CLI behavior), choose the minimal alternative within SPEC constraints and document it in the PR/Issue; only stop if public protocol/security/acceptance changes.
 - **GitHub permissions**: may push branches, open/edit PRs, comment/edit Issues, add existing labels, and merge per policy for `Wade11s/NSH-intelligent-ui`. Must NOT delete the repo, change visibility, force-push, delete `main`, or create/move tags without confirmation.
+
+## Agent roles and delegation
+
+- **Orchestrator** (main Pi session, implementation lead): plans the work, chooses the thinking level per task, creates branches and PRs, spawns worker/reviewer subagents via `rex-subagent`, verifies their results, runs local checks, watches CI, and squash-merges per option B.
+- **Worker** (`magpie/group/ds4.1f-1214`): implements the assigned Issue on the assigned branch. Must not commit, push, or merge unless the orchestrator explicitly asks. Reports files changed, verification commands, and blockers.
+- **Reviewer** (`magpie/auto/kimi-k3.2-flash`): every PR review is delegated to this reviewer subagent. It MUST read and follow the `open-code-review-delegate` skill, is read-only (no edits), reviews the full PR diff against the base branch, and returns findings with file/line/severity/category. The orchestrator confirms findings are resolved before merging.
+- **Thinking level**: chosen dynamically by the orchestrator per Issue/PR based on complexity and risk (no fixed default).
+- **Delegation mechanics**: use the `rex-subagent` tools; after reading and verifying a child's result, stop it with `remove: true`; if a spawn fails, do the task in the main session.
 
 ## Repo conventions
 
