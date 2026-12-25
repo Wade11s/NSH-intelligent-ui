@@ -14,6 +14,7 @@ import {
   effect,
   ErrorBoundary,
   Image,
+  signal,
   Text,
   View,
   type Accessor,
@@ -39,14 +40,28 @@ import {
   createDiagnostic,
   type Diagnostic,
   E_COMPONENT_THREW,
+  E_LOGIC_PARSE,
   W_INVALID_ACTION,
   W_PROP_TYPE,
   W_UNKNOWN_COMPONENT,
   W_URL_BLOCKED,
 } from "../protocol/diagnostics";
 import { ComponentRegistry } from "../protocol/registry";
-import type { ActionEvent, ActionPlan } from "../expr/action";
-import { evaluateExpressionResult, evaluateSource } from "../expr/evaluator";
+import type {
+  ActionEvent,
+  ActionFunction,
+  ActionPlan,
+} from "../expr/action";
+import {
+  evaluateExpressionResult,
+  evaluateSource,
+  type ExprCallable,
+} from "../expr/evaluator";
+import {
+  createLogicActionFunctions,
+  extractLogicFences,
+  LogicRuntime,
+} from "../logic";
 import { isValidStateKey } from "../expr/security";
 import {
   createAnswerStore,
@@ -84,6 +99,9 @@ interface AnswerRuntime {
   isStreaming: Accessor<boolean>;
   allowInlineExpressions: boolean;
   allowLogic: boolean;
+  logic: LogicRuntime;
+  logicExprFunctions(): Record<string, ExprCallable>;
+  logicActionFunctions(): Record<string, ActionFunction>;
   reportDiagnostic(diagnostic: Diagnostic): void;
   renderCustom(node: TextViewCustomNode): JSX.Element;
   extensions: MarkdownExtension[];
@@ -354,7 +372,9 @@ function nodeBlocks(node: TextViewCustomNode): TextViewBlock[] {
 
 function ExpressionView(props: { text: string; runtime: AnswerRuntime }) {
   const result = computed(() => {
-    const scope = props.runtime.store.scope({});
+    const scope = props.runtime.store.scope({
+      functions: props.runtime.logicExprFunctions(),
+    });
     return evaluateSource(props.text, scope, {
       attr: "expression",
       silent: true,
@@ -497,6 +517,8 @@ function createActionCallback(
         data,
         props: literalProps,
         onEvent: runtime.onEvent,
+        functions: runtime.logicActionFunctions(),
+        exprFunctions: runtime.logicExprFunctions(),
       };
       if (runtime.tools !== undefined) options.tools = runtime.tools;
       ignoreRejection(
@@ -703,6 +725,7 @@ function AnswerNode(props: {
             key: plan.key,
             data: slot,
             props: literalProps,
+            functions: runtime.logicExprFunctions(),
           });
           const result = evaluateExpressionResult(ast, scope, {
             key: plan.key,
@@ -778,6 +801,7 @@ function AnswerNode(props: {
             key: plan.key,
             data: dataValue,
             props: literalProps,
+            functions: runtime.logicExprFunctions(),
           });
           const result = evaluateExpressionResult(ast, scope, {
             key: plan.key,
@@ -877,9 +901,8 @@ function dispatchCustomNode(
     return <ChartBlock text={node.text ?? ""} runtime={runtime} />;
   }
   if (node.name === "logic") {
-    // IU-015: compile `logic` fences into the answer's logic function table
-    // and run them through the bounded AST interpreter. Until that lands,
-    // logic blocks stay hidden from rendered output.
+    // Logic fences are compiled into the answer's logic function table by the
+    // source effect above and stay hidden from rendered output.
     return <View />;
   }
   if (node.name === "IUINode" || node.name === "IUIGroup") {
@@ -1040,6 +1063,35 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     }
   };
 
+  const logic = new LogicRuntime();
+  const logicVersion = signal(0);
+  let logicExprCacheVersion = -1;
+  let logicExprCache: Record<string, ExprCallable> | undefined;
+  let logicActionCacheVersion = -1;
+  let logicActionCache: Record<string, ActionFunction> | undefined;
+  const getLogicExprFunctions = (): Record<string, ExprCallable> => {
+    // Track the logic revision so expressions re-evaluate when a later
+    // streamed logic fence registers functions.
+    logicVersion();
+    const version = logic.version;
+    if (logicExprCache === undefined || logicExprCacheVersion !== version) {
+      logicExprCache = logic.createExprFunctions({
+        getState: (key) => store.get(key),
+      });
+      logicExprCacheVersion = version;
+    }
+    return logicExprCache;
+  };
+  const getLogicActionFunctions = (): Record<string, ActionFunction> => {
+    logicVersion();
+    const version = logic.version;
+    if (logicActionCache === undefined || logicActionCacheVersion !== version) {
+      logicActionCache = createLogicActionFunctions(logic);
+      logicActionCacheVersion = version;
+    }
+    return logicActionCache;
+  };
+
   const lexer = new StreamLexer({
     ...(registry.size > 0 ? { registry } : {}),
     allowInlineExpressions: allowInline,
@@ -1069,10 +1121,53 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     return result ?? lexer.snapshot();
   });
 
+  const compiledLogicFences = new Map<string, string>();
+  const reportedUnclosedLogic = new Set<string>();
+  let lastLogicRaw = "";
+  let lastLogicVersion = logic.version;
+
   effect(() => {
     const snap = snapshot();
     for (const diagnostic of snap.diagnostics) {
       reportDiagnostic(diagnostic);
+    }
+    const raw = snap.raw;
+    if (lastLogicRaw.length > 0 && !raw.startsWith(lastLogicRaw)) {
+      logic.clear();
+      compiledLogicFences.clear();
+      reportedUnclosedLogic.clear();
+    }
+    lastLogicRaw = raw;
+    if (allowLogic) {
+      const fences = extractLogicFences(raw);
+      for (const fence of fences) {
+        if (fence.closed) {
+          const fenceKey = `${fence.start}:${fence.end}`;
+          if (compiledLogicFences.get(fenceKey) === fence.source) continue;
+          compiledLogicFences.set(fenceKey, fence.source);
+          const result = logic.registerBlock(fence.source, {
+            key: `logic-${fence.index}`,
+          });
+          for (const diagnostic of result.diagnostics) {
+            reportDiagnostic(diagnostic);
+          }
+        } else if (!snap.streaming) {
+          const fenceKey = `unclosed:${fence.start}:${fence.source}`;
+          if (reportedUnclosedLogic.has(fenceKey)) continue;
+          reportedUnclosedLogic.add(fenceKey);
+          reportDiagnostic(
+            createDiagnostic(
+              E_LOGIC_PARSE,
+              "Unclosed logic fence at end of input",
+              { detail: { index: fence.index, start: fence.start } },
+            ),
+          );
+        }
+      }
+    }
+    if (logic.version !== lastLogicVersion) {
+      lastLogicVersion = logic.version;
+      logicVersion.set(logicVersion() + 1);
     }
   });
 
@@ -1111,6 +1206,9 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     isStreaming,
     allowInlineExpressions: allowInline,
     allowLogic,
+    logic,
+    logicExprFunctions: getLogicExprFunctions,
+    logicActionFunctions: getLogicActionFunctions,
     reportDiagnostic,
     renderCustom: (node) => dispatchCustomNode(node, runtime),
     extensions,
