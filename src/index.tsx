@@ -31,3 +31,32 @@ export {
 // Built-in answer-ui library (SPEC §5): default registration map, component
 // implementations, per-group maps/specs and Canvas recorder helpers.
 export * from "./ui/index";
+
+// Host-gated HTML escape hatch (SPEC §4.2 rule 4, Future/M5). Never part of
+// the default builtinComponents() map or model prompt; hosts opt in.
+export {
+  MAX_HTML_CHARS,
+  STRICT_WEBVIEW_CSP,
+  buildStrictCspDocument,
+  buildWebviewProps,
+  clampHtmlInput,
+  createHtmlComponent,
+  createHtmlComponents,
+  createHtmlRegistration,
+  decodeHtmlEntities,
+  htmlComponent,
+  htmlEscapeComponent,
+  htmlEscapeComponents,
+  htmlEscapeSpec,
+  isSafeHtmlUrl,
+  isWebviewUnavailableError,
+  normalizeAllowedOrigins,
+  resolveHtmlInput,
+  resolveHtmlMode,
+  sanitizeHtmlForTextView,
+  type BuildWebviewPropsInput,
+  type HtmlComponentOptions,
+  type HtmlComponentProps,
+  type HtmlComponentRegistration,
+  type HtmlMode,
+} from "./html/index";
