@@ -93,12 +93,16 @@ export interface GatewayTraceStats {
   logicFunctions?: number;
 }
 
+export type GatewayTraceEntry = Record<string, unknown>;
+
 export interface GatewayTrace {
   id?: string;
   model?: string;
   stats?: GatewayTraceStats;
   diagnostics: GatewayTraceDiagnostic[];
   frames?: number;
+  /** Timed trace entries (Frame records + trace.diagnostics) for replay metrics. */
+  entries?: GatewayTraceEntry[];
 }
 
 export interface LogicFunctionInfo {

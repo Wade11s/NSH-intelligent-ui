@@ -25,6 +25,12 @@ import {
 import { ClientSourceScheduler } from "./client-sources";
 import { createLabClientTools } from "./client-tools";
 import { streamDirectScenario } from "./direct";
+import { LAB_ALLOWED_IMAGE_HOSTS } from "./image-hosts";
+import {
+  buildImageScenarioPrompt,
+  ImageScenarioPanel,
+} from "./image-scenario";
+import type { ImageTimelineEntry } from "./image-trace";
 import { ConversationRow } from "./message-row";
 import { DebugDrawer } from "./panels";
 import { buildGatewayMessages } from "./prompt";
@@ -120,6 +126,25 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   const reasoningExpanded = signal<Record<string, boolean>>({});
   const activeAssistantId = signal<string | null>(null);
   const lastError = signal<string | null>(null);
+  const imageQuery = signal("Eiffel Tower");
+  const liveTimelines = new Map<string, ImageTimelineEntry[]>();
+  const messageStartedAt = new Map<string, number>();
+  const timelineVersion = signal(0);
+
+  const recordTimeline = (
+    messageId: string,
+    frame: unknown,
+    startedAt: number,
+  ): void => {
+    if (frame === null || typeof frame !== "object") return;
+    const record = frame as Record<string, unknown>;
+    const t = Math.max(0, Math.round(Date.now() - startedAt));
+    const entry: ImageTimelineEntry = { ...record, t };
+    const list = liveTimelines.get(messageId);
+    if (list === undefined) liveTimelines.set(messageId, [entry]);
+    else list.push(entry);
+    timelineVersion.update((value) => value + 1);
+  };
 
   const baseTools = createLabClientTools({
     fetchImpl,
@@ -187,6 +212,34 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   const modelsItems = computed(() =>
     models().map((id) => ({ value: id, title: id })),
   );
+  const imageMessageId = computed<string | null>(() => {
+    const list = manager.messages();
+    const selected = selectedMessageId();
+    if (selected !== null) {
+      for (const message of list) {
+        if (
+          message.id === selected &&
+          message.role === "assistant" &&
+          message.scenarioId === "image-search"
+        ) {
+          return message.id;
+        }
+      }
+    }
+    for (let index = list.length - 1; index >= 0; index -= 1) {
+      const message = list[index];
+      if (message.role === "assistant" && message.scenarioId === "image-search") {
+        return message.id;
+      }
+    }
+    return null;
+  });
+  const imageTimelineEntries = (): ImageTimelineEntry[] => {
+    timelineVersion();
+    const id = imageMessageId();
+    if (id === null) return [];
+    return liveTimelines.get(id) ?? [];
+  };
 
   const loadModelsFor = async (urlOverride?: string): Promise<void> => {
     const resolvedUrl = urlOverride !== undefined ? urlOverride : gatewayUrl();
@@ -278,6 +331,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   const selectScenario = (scenario: LabScenario): void => {
     selectedScenarioId.set(scenario.id);
     draft.set(scenario.prompt);
+    if (scenario.id === "image-search") imageQuery.set("Eiffel Tower");
     lastError.set(null);
   };
 
@@ -376,6 +430,13 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     activeAssistantId.set(assistantId);
     selectedMessageId.set(assistantId);
     const controller = manager.beginStream(assistantId);
+    const runStartedAt = Date.now();
+    messageStartedAt.set(assistantId, runStartedAt);
+    const isImageScenario = scenarioId === "image-search";
+    const onStreamFrame = (frame: unknown): void => {
+      if (isImageScenario) recordTimeline(assistantId, frame, runStartedAt);
+      manager.ingestFrame(assistantId, frame);
+    };
     if (promptOverride === undefined) draft.set("");
     const clearActive = (): void => {
       if (activeAssistantId() === assistantId) activeAssistantId.set(null);
@@ -396,9 +457,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
             : {}),
           signal: controller.signal,
           fetchImpl,
-          onFrame: (frame) => {
-            manager.ingestFrame(assistantId, frame);
-          },
+          onFrame: onStreamFrame,
         });
         if (controller.signal.aborted) {
           manager.finishMessage(assistantId, "abort");
@@ -435,9 +494,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
             ? { abortAt: demoScenario.fault.abortAt }
             : {}),
           signal: controller.signal,
-          onFrame: (frame) => {
-            manager.ingestFrame(assistantId, frame);
-          },
+          onFrame: onStreamFrame,
         });
         if (result.aborted || controller.signal.aborted) {
           manager.finishMessage(assistantId, "abort");
@@ -616,6 +673,26 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
         </If>
 
         <View testID="lab-center" class="flex-1 bg-background">
+          <If when={selectedScenarioId() === "image-search"}>
+            <ImageScenarioPanel
+              manager={manager}
+              messageId={imageMessageId}
+              entries={imageTimelineEntries}
+              allowedHosts={LAB_ALLOWED_IMAGE_HOSTS}
+              mode={mode}
+              query={imageQuery}
+              onQueryChange={(value) => imageQuery.set(value)}
+              onRun={() => {
+                void sendPrompt(buildImageScenarioPrompt(imageQuery()));
+              }}
+              onStop={stopActive}
+              streaming={streaming}
+              onOpenDebug={() => debugOpen.set(true)}
+              startedAt={(id) =>
+                id !== null ? messageStartedAt.get(id) : undefined
+              }
+            />
+          </If>
           <List
             each={manager.messages()}
             keyExtractor={(message) => message.id}

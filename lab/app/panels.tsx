@@ -16,6 +16,11 @@ import {
   diagnosticSummary,
   stateSnapshot,
 } from "./debug";
+import {
+  summarizeTraceValidation,
+  validationCountsLine,
+  validationStatsLine,
+} from "./image-trace";
 
 const LAB_SPECS = labComponentSpecs();
 
@@ -185,6 +190,15 @@ export function DebugDrawer(props: {
     );
   });
 
+  const traceValidation = computed(() => {
+    const state = traceState();
+    if (state === undefined || state.info === undefined) return undefined;
+    if (state.info.status !== "ready") return undefined;
+    const trace = state.info.trace;
+    if (trace === undefined) return undefined;
+    return summarizeTraceValidation(trace.stats, trace.diagnostics);
+  });
+
   const traceSummary = computed(() => {
     const state = traceState();
     if (state === undefined) return "";
@@ -194,16 +208,15 @@ export function DebugDrawer(props: {
     if (info.status === "error") return `Trace error: ${info.message ?? "unknown error"}`;
     const trace = info.trace;
     if (trace === undefined) return "Trace unavailable.";
-    const stats = trace.stats;
-    const parts: string[] = [];
-    if (stats !== undefined) {
-      if (stats.valid !== undefined) parts.push(`valid=${String(stats.valid)}`);
-      if (stats.chars !== undefined) parts.push(`chars=${stats.chars}`);
-      if (stats.nodes !== undefined) parts.push(`nodes=${stats.nodes}`);
-      if (stats.plans !== undefined) parts.push(`plans=${stats.plans}`);
-    }
-    const suffix = parts.length > 0 ? parts.join(" ") : "no stats recorded";
-    return `Server validation: ${suffix}`;
+    return validationStatsLine(traceValidation());
+  });
+
+  const traceCounts = computed(() => validationCountsLine(traceValidation()));
+
+  const traceCodes = computed(() => {
+    const validation = traceValidation();
+    if (validation === undefined || validation.codes.length === 0) return "";
+    return `Server diagnostic codes: ${validation.codes.join(", ")}`;
   });
 
   return (
@@ -336,6 +349,10 @@ export function DebugDrawer(props: {
                 </Text>
                 <If when={traceState() !== undefined}>
                   <Text class="text-xs text-card-foreground">{traceSummary()}</Text>
+                  <Text class="text-xs text-card-foreground">{traceCounts()}</Text>
+                  <If when={traceCodes().length > 0}>
+                    <Text class="text-xs text-card-foreground">{traceCodes()}</Text>
+                  </If>
                   <If
                     when={traceServerDiagnostics().length > 0}
                     else={

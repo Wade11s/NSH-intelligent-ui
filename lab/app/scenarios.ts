@@ -161,20 +161,22 @@ function submitQuiz() {
     title: "Image search early trigger",
     category: "core",
     description:
-      "Image source component with id, args and alt plus prose before and after.",
+      "Image source component right after a heading with prose after it for early-trigger lead time.",
     prompt: [
       "Find an image of the Eiffel Tower for me.",
-      "Start with a short sentence, then emit <Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" /> on its own line, then a short closing sentence so the tool has time to respond before the answer ends.",
+      "Start with a one-line heading, then IMMEDIATELY emit <Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" /> on its own line with NO paragraph before it.",
+      "The args must be the simple query string (query, not q or a complex object) and the id must be explicit.",
+      "After the tag, write 12–14 detailed sentences (roughly 200+ words) about the Eiffel Tower, covering its history, construction, engineering, visitors, and cultural significance, so the image search tool has time to return its patch before the answer finishes.",
     ].join(" "),
     systemHint:
-      "This is the SPEC §8.3 image search early-trigger scenario. Emit one Image with id=\"eiffel\", source=\"image.search\", args query and alt=\"Eiffel Tower\" between two short paragraphs.",
+      "This is the SPEC §8.3 image search early-trigger scenario. Put a one-line heading first, then IMMEDIATELY emit <Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" /> on its own line with NO paragraph before it. Use args={{ query: \"...\" }} (a simple query string, not q or a nested object) and an explicit id. After the tag, write 12–14 detailed sentences (roughly 200+ words) about the subject, covering its history, construction, engineering, visitors, and cultural significance, so the image search tool has time to return its patch before answer.done.",
     demoReasoning:
-      "The image tag closes early, which lets the host source scheduler resolve it while prose continues.",
-    demoResponse: `I found a candidate image for the Eiffel Tower.
+      "The image tag closes immediately after the heading, which lets the host source scheduler resolve it while several sentences of prose continue.",
+    demoResponse: `# Eiffel Tower
 
 <Image id="eiffel" source="image.search" args={{ query: "Eiffel Tower" }} alt="Eiffel Tower" aspect={16 / 9} fit="cover" />
 
-The image is loaded from the host search tool; if the URL is blocked, a placeholder keeps the layout stable.`,
+The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, France. It was designed by Gustave Eiffel's company and completed in 1889 as the entrance arch to the World's Fair. Standing 330 metres tall including its antennae, it was the tallest man-made structure in the world for over four decades. The tower has three levels for visitors, with restaurants on the first and second levels and a viewing platform at the top. Its iron framework weighs more than 7,000 tonnes and is repainted roughly every seven years. Today it is one of the most recognizable landmarks in the world and attracts millions of visitors each year. The image is loaded from the host search tool; if the URL is blocked, a placeholder keeps the layout stable. The tower was built from more than 18,000 iron pieces assembled with millions of rivets, and it was originally intended to stand for only twenty years. Its elevators and stairs carry visitors to three observation levels, while its upper floors host a restored apartment once used by Gustave Eiffel. At night the structure is illuminated by thousands of lights, and every hour the sparkle effect draws crowds along the Champ de Mars.`,
   },
   {
     id: "custom-primitive",
