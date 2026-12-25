@@ -1,0 +1,39 @@
+# NSH-intelligent-ui
+
+A **Generative UI protocol and runtime** for Native Shell (NSH): render a model's streaming text answer as native-feeling, interactive, themeable, safely embeddable UI.
+
+- **Protocol**: `iui/1` (Markdown + PascalCase controlled components + restricted expressions/actions; bounded IU-Logic blocks; no arbitrary JS/`eval` in P0)
+- **Form**: pure TSX nshm (`nsh-intelligent-ui`, installable with `nsh add`, zero Rust/npm dependencies) + an optional Bun reference server + a real test host (`lab/`)
+- **Core idea**: reuse `nsh/base`'s `TextView` typography and `nsh/base` / `nsh/base/plot` controls; low-level primitives (`Box`/`Text`/`Canvas`) + bounded `logic` blocks let the model compose unanticipated layouts/diagrams/calculations; built-ins consume theme tokens with zero config; hosts can override implementations and register domain components/tools; streaming state is owned by `AnswerStore`.
+
+## Scope (confirmed)
+
+- Platforms: **macOS desktop + Web browser** for the initial release
+- NSH version: **0.10.x** major line (manifest range `>=0.10 <0.11`)
+- Language: **pure TSX only; no Rust crates/nshm in the initial release**
+- Web is part of the P0 gate; `Diff` is a P0 component; `allowInlineExpressions` defaults to true
+- P0 primitives: `Box`, `Text`, `Canvas` (token-only drawing); P0 logic: bounded `logic` fenced blocks (`allowLogic` default true); no arbitrary JS, no Rust
+- All documentation in English
+
+## Docs
+
+- [docs/SPEC.md](docs/SPEC.md) — full protocol, architecture, security model, component list, host API, real test environment, definition of done
+- [GLOSSARY.md](GLOSSARY.md) — domain glossary
+- [GitHub Issues](https://github.com/Wade11s/NSH-intelligent-ui/issues) — milestones and 31 executable sub-issues with acceptance criteria and dependencies
+- [GitHub Milestones](https://github.com/Wade11s/NSH-intelligent-ui/milestones) — M0 Foundation through M5 Future
+
+## Status
+
+Planning stage (v0.3 English): SPEC finalized for review; all sub-issues and milestones are tracked on GitHub Issues. Implementation follows M0 Foundation through M4 P0 Gate there.
+
+## Architecture at a glance
+
+~~~text
+model stream (Markdown + <Slider> / <Card> / <Chart> / <Diff> / <Box> / <Text> / <Canvas> ...)
+   + logic fenced blocks (bounded JS-like functions -> AST interpreter, budgets, transactions)
+   -> client StreamLexer (hold back partial tags, rewrite to internal markers, virtual closure)
+   -> <TextView mdx renderCustom> + answer-ui primitives/widgets
+   -> AnswerStore (state cells / data slots / diagnostics)
+~~~
+
+Design rationale and trade-offs: SPEC §8.5. Real test environment baseline (local Magpie 21 models, Open-Meteo/TinyFish, nsh 0.10.1): SPEC §8.1.
