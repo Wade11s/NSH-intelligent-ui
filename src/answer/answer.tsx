@@ -130,6 +130,30 @@ function errorMessage(error: unknown): string {
   return typeof error === "string" ? error : "unknown error";
 }
 
+/**
+ * Normalized Markdown safe to hand to TextView. When a budget stop truncated
+ * parsing, StreamLexer keeps the remaining raw tail as plain text; escape any
+ * raw `<` there except the internal `<IUINode>` / `<IUIGroup>` markers so the
+ * tail stays inert text instead of confusing TextView's tag parser (and never
+ * leaks internal markers as raw output).
+ */
+function renderableNormalized(snapshot: StreamLexerSnapshot): string {
+  const start = snapshot.truncatedTailStart;
+  if (start === undefined) return snapshot.normalized;
+  const end = snapshot.truncatedTailEnd ?? snapshot.normalized.length;
+  if (end <= start) return snapshot.normalized;
+  const prefix = snapshot.normalized.slice(0, start);
+  const tail = snapshot.normalized.slice(start, end);
+  const suffix = snapshot.normalized.slice(end);
+  // Escape only the raw unparsed tail so raw tags stay inert text and collapse
+  // blank lines only inside it (validated prefix/suffix — code fences, math,
+  // inline expressions, block blank-line separators — stay untouched).
+  const safeTail = tail
+    .replace(/</g, "&lt;")
+    .replace(/\n[ \t]*\n+/g, "\n");
+  return prefix + safeTail + suffix;
+}
+
 function valueToText(value: unknown): string {
   if (value === undefined) return "";
   if (typeof value === "string") return value;
@@ -1618,7 +1642,7 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
         }
       >
         <TextView
-          markdown={snapshot().normalized}
+          markdown={renderableNormalized(snapshot())}
           options={{ mdx: true, streaming: isStreaming() }}
           extensions={runtime.extensions}
           links="report"

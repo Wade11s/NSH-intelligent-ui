@@ -52,6 +52,14 @@ export const STREAM_DEFAULT_MAX_ANSWER_CHARS = 100_000;
 export const STREAM_DEFAULT_MAX_NODES = 500;
 export const STREAM_DEFAULT_MAX_DIAGNOSTICS = 100;
 /**
+ * Maximum component nesting depth. Native hosts cap nested view values (NSH
+ * rejects values nested deeper than 64), so deeply nested containers degrade
+ * gracefully: deeper tags are ignored (their text stays in the deepest
+ * rendered container) with one E_ANSWER_TOO_LARGE diagnostic instead of
+ * throwing an ErrorBoundary fallback that drops the whole subtree.
+ */
+export const STREAM_MAX_NESTING_DEPTH = 20;
+/**
  * Per-lexer compile cache bounds. All caches are LRU so repeated setRaw calls
  * with unique expressions/actions/tags cannot grow memory without bound.
  */
@@ -163,8 +171,16 @@ export interface StreamLexerSnapshot {
   streaming: boolean;
   /** Incomplete tag tail withheld from `normalized` while streaming. */
   heldBack: string;
-  /** True once a size/node budget stopped further parsing. */
+  /** True once a size/node/depth budget stopped further parsing. */
   truncated: boolean;
+  /**
+   * When a budget stop kept a raw unparsed tail as plain text, the tail's
+   * `[start, end)` offsets in `normalized` (before any synthetic closers
+   * appended after it). Renderers can escape only this segment without
+   * touching validated Markdown/code/math/expression content.
+   */
+  truncatedTailStart?: number;
+  truncatedTailEnd?: number;
 }
 
 interface RawAttr {
@@ -1425,6 +1441,10 @@ export class StreamLexer {
     let out = "";
     let truncated = false;
     let heldBack = "";
+    let tailStart = -1;
+    let tailEnd = -1;
+    let ignoredDepth = 0;
+    let depthExceeded = false;
 
     let raw = rawInput;
     if (raw.length > this.maxAnswerChars) {
@@ -1524,7 +1544,9 @@ export class StreamLexer {
               },
             ),
           );
+          tailStart = out.length;
           out += raw.slice(i);
+          tailEnd = out.length;
           i = length;
           textStart = length;
           break;
@@ -1543,6 +1565,15 @@ export class StreamLexer {
           continue;
         }
         if (tag.kind === "close") {
+          if (ignoredDepth > 0) {
+            // Close of a tag ignored beyond the nesting-depth cap: consume it
+            // without emitting a marker or a mismatch diagnostic.
+            ignoredDepth -= 1;
+            i = tag.end;
+            textStart = i;
+            atLineStart = false;
+            continue;
+          }
           if (stack.length === 0) {
             collector.add(
               createDiagnostic(
@@ -1579,6 +1610,33 @@ export class StreamLexer {
         }
 
         // Open tag (leaf or group).
+        if (ignoredDepth > 0) {
+          // Inside an ignored over-depth subtree: drop the wrapper tag and keep
+          // its text content in the deepest rendered container.
+          if (!tag.selfClosing) ignoredDepth += 1;
+          i = tag.end;
+          textStart = i;
+          atLineStart = false;
+          continue;
+        }
+        if (!tag.selfClosing && stack.length >= STREAM_MAX_NESTING_DEPTH) {
+          if (!depthExceeded) {
+            depthExceeded = true;
+            truncated = true;
+            collector.add(
+              createDiagnostic(
+                E_ANSWER_TOO_LARGE,
+                `Component nesting depth exceeds ${STREAM_MAX_NESTING_DEPTH} levels`,
+                { detail: { limit: STREAM_MAX_NESTING_DEPTH, name: tag.name } },
+              ),
+            );
+          }
+          ignoredDepth = 1;
+          i = tag.end;
+          textStart = i;
+          atLineStart = false;
+          continue;
+        }
         if (tagCount >= this.maxNodes) {
           truncated = true;
           collector.add(
@@ -1589,8 +1647,11 @@ export class StreamLexer {
             ),
           );
           // Stop parsing further tags/expressions but keep the remaining raw
-          // tail as plain text so user-visible content is never dropped.
+          // tail as plain text so user-visible content is never dropped. The
+          // renderer escapes only this tail segment.
+          tailStart = out.length;
           out += raw.slice(i);
+          tailEnd = out.length;
           i = length;
           textStart = length;
           break;
@@ -1838,6 +1899,9 @@ export class StreamLexer {
       streaming,
       heldBack,
       truncated,
+      ...(tailStart >= 0
+        ? { truncatedTailStart: tailStart, truncatedTailEnd: tailEnd }
+        : {}),
     };
   }
 }
