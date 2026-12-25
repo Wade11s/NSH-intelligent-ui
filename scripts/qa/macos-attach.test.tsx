@@ -286,8 +286,10 @@ test(
     await app.waitUntil(() => !app.shows("text:Streaming…"), {
       timeout: 90000,
     });
-    const gatewayOutcome = app.shows("text:Error") ? "error" : "done";
-    expect(["done", "error"]).toContain(gatewayOutcome);
+    const sawDone = app.shows("text:Done");
+    const sawError = app.shows("text:Error");
+    expect(sawDone || sawError).toBe(true);
+    const gatewayOutcome = sawError && !sawDone ? "error" : "done";
     console.log(
       `ATTACH_GATEWAY_STREAM outcome=${gatewayOutcome} assistant=${app.count("text:Assistant")} texts=${app.texts().length}`,
     );

@@ -84,7 +84,7 @@ What it does (all with `set -euo pipefail` and traps on EXIT/INT/TERM):
     all five booleans plus `deniedCode == "ERR_ACCESS_DENIED"` and
     `gatewayPort == 8797`.
 11. Curates five screenshots into `docs/qa/screens/macos-*.png` (each resized
-    below 200 KB and checked for a PNG signature) and verifies `lab/nsh.json`
+    below 200 KiB (204,800 bytes) and checked for a PNG signature) and verifies `lab/nsh.json`
     is unchanged and no attach test file remains in `lab/`.
 
 Traps kill only PIDs the script spawned (recursively via `pgrep -P`) and
@@ -352,15 +352,15 @@ Parsed verdict (`lab-artifacts/macos/probe-result.json`):
 
 ## 7. Screenshot index (`docs/qa/screens/`)
 
-All files verified as PNG (`file`) and < 200 KB:
+All files verified as PNG (`file`) and < 200 KiB (204,800 bytes):
 
 | File | Size | Dimensions | Contents |
 |---|---:|---|---|
-| `macos-dev-light.png` | 157 KB (160,384 B) | 1200×800 | Live dev AppKit window (attach), **light** theme via in-app toggle: Quiz choice form streamed in Direct mode, Input typed `Ada`, Checkbox checked, Submit pressed, `Submitted! Thanks for answering.`, header/sidebar/composer |
-| `macos-dev-dark.png` | 196 KB (200,655 B) | 1200×800 | Same live dev window in **dark** theme; identical layout/tokens |
-| `macos-dev-bagel.png` | 184 KB (188,360 B) | 1100×733 | Live dev window (dark), Bagel recipe scaling Direct-mode answer with bound Slider dragged to 4: `Flour needed: 240 g`, `Water: 144 g` |
-| `macos-packaged-main.png` | 155 KB (158,748 B) | 1200×832 | Standalone packaged main `.app` (restricted capabilities, ad hoc signed), system dark theme, full lab UI with `Models: 23` / `Gateway models` |
-| `macos-packaged-probe.png` | 177 KB (181,176 B) | 1400×970 | Standalone packaged probe `.app` (restricted): five `PASS` rows (`hardeningEvalRemoved`, `hardeningFunctionBlocked`, `libraryLoadsAndWorks`, `loopbackGatewayReachable`, `nonAllowlistedNetworkBlocked`), `ALL CHECKS PASSED`, library render `Hello from the packaged probe.` + `Stat` `N 4` |
+| `macos-dev-light.png` | 154 KB (157,780 B) | 1200×800 | Live dev AppKit window (attach), **light** theme via in-app toggle: Quiz choice form streamed in Direct mode, Input typed `Ada`, Checkbox checked, Submit pressed, `Submitted! Thanks for answering.`, header/sidebar/composer |
+| `macos-dev-dark.png` | 195 KB (200,188 B) | 1200×800 | Same live dev window in **dark** theme; identical layout/tokens |
+| `macos-dev-bagel.png` | 183 KB (188,201 B) | 1100×733 | Live dev window (dark), Bagel recipe scaling Direct-mode answer with bound Slider dragged to 4: `Flour needed: 240 g`, `Water: 144 g` |
+| `macos-packaged-main.png` | 161 KB (165,161 B) | 1200×832 | Standalone packaged main `.app` (restricted capabilities, ad hoc signed), system dark theme, full lab UI with `Models: 23` / `Gateway models` |
+| `macos-packaged-probe.png` | 186 KB (190,493 B) | 1400×970 | Standalone packaged probe `.app` (restricted): five `PASS` rows (`hardeningEvalRemoved`, `hardeningFunctionBlocked`, `libraryLoadsAndWorks`, `loopbackGatewayReachable`, `nonAllowlistedNetworkBlocked`), `ALL CHECKS PASSED`, library render `Hello from the packaged probe.` + `Stat` `N 4` |
 
 Full-resolution originals (not committed): `lab-artifacts/macos/attach-*.png`,
 `pkg-main.png`, `pkg-probe.png`.

@@ -19,10 +19,12 @@
 #      /private/tmp/iui-pkg-probe, runs the standalone binary, captures its
 #      machine-readable IUI_PROBE_RESULT line and asserts the 5 hardening /
 #      capability checks.
-#   7. Curates screenshots into docs/qa/screens/macos-*.png (<200 KB each).
+#   7. Curates screenshots into docs/qa/screens/macos-*.png (<200 KiB each).
 #
 # Artifacts/logs: lab-artifacts/macos/ (gitignored).
 # Ports are dedicated so other agents' sessions on 8788/8790+ are untouched.
+# The ports are fixed constants shared with scripts/qa/macos-attach.test.tsx
+# (8797) and lab/package-probe.tsx (8797/8788/8798) — do not override them.
 # Only PIDs this script spawned are ever signalled.
 
 set -euo pipefail
@@ -30,8 +32,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 cd "$ROOT"
 
-NSH_PORT="${NSH_PORT:-8796}"
-GW_PORT="${GW_PORT:-8797}"
+NSH_PORT=8796
+GW_PORT=8797
 ART_DIR="$ROOT/lab-artifacts/macos"
 SCREENS_DIR="$ROOT/docs/qa/screens"
 PKG_MAIN="${PKG_MAIN:-/private/tmp/iui-pkg-main}"
@@ -252,8 +254,8 @@ EOF
 curate_shot() {
   local src="$1" dst="$2"
   if [ ! -s "$src" ]; then
-    echo "WARN: missing screenshot $src (skipping $dst)" >&2
-    return 0
+    echo "ERROR: missing screenshot source $src (required for $dst)" >&2
+    exit 1
   fi
   local maxdim size=""
   for maxdim in 1600 1400 1200 1100 1000 900 800; do
@@ -266,7 +268,7 @@ curate_shot() {
     exit 1
   fi
   if [ "$size" -ge 204800 ]; then
-    echo "ERROR: $dst is still ${size} bytes (>=200 KB)" >&2
+    echo "ERROR: $dst is still ${size} bytes (>=200 KiB)" >&2
     exit 1
   fi
   echo "curated $(basename "$dst") $(stat -f%z "$dst") bytes $(sips -g pixelWidth -g pixelHeight "$dst" | awk '/pixel/{printf "%s ", $2}')"
