@@ -208,22 +208,24 @@ export class DiagnosticCollector {
    */
   add(input: Diagnostic | DiagnosticInput): boolean {
     const diagnostic = normalizeDiagnostic(input);
-    const key = diagnosticKey(diagnostic);
-    if (this.seen.has(key)) return false;
-    this.seen.add(key);
-
+    // Once capped, do not fingerprint or remember further diagnostics: an
+    // endless stream of unique untrusted diagnostics must not grow memory.
     if (this.limitIndex >= 0) {
       this.suppressed += 1;
       this.updateLimitDiagnostic();
       return false;
     }
+    const key = diagnosticKey(diagnostic);
+    if (this.seen.has(key)) return false;
+    this.seen.add(key);
 
     if (this.items.length < this.maxDiagnostics) {
       this.items.push(diagnostic);
       return true;
     }
 
-    // Overflow: reserve the last slot for W_DIAGNOSTIC_LIMIT.
+    // Overflow: reserve the last slot for W_DIAGNOSTIC_LIMIT. `seen` holds at
+    // most `maxDiagnostics + 1` keys and is no longer added to afterwards.
     if (this.items.length === this.maxDiagnostics) {
       const evicted = this.items.pop();
       if (evicted !== undefined) {
