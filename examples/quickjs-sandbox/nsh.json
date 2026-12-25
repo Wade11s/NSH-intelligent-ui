@@ -1,0 +1,11 @@
+{
+  "name": "IUI QuickJS Sandbox Demo",
+  "id": "io.github.wade11s.iui-quickjs-sandbox",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "iui-sandbox": {
+      "path": "../../ext/iui-sandbox"
+    }
+  }
+}

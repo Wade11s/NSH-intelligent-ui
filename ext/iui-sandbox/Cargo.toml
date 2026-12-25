@@ -1,0 +1,17 @@
+[package]
+name = "iui-sandbox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+nsh-core = "0.10.1"
+nsh-base = { version = "0.10.1", default-features = false }
+# NSH 0.10.1 links `quickjs-jit-sys` (the rquickjs 0.15 API fork published as
+# `quickjs-jit`). Using the same package and version avoids linking a second
+# QuickJS C library into the host (duplicate `JS_*` symbols). `std` is the only
+# feature needed; its sys crate ships pre-generated bindings and builds the
+# bundled QuickJS C source with `cc`, so bindgen/libclang are not required.
+rquickjs = { package = "quickjs-jit", version = "=0.15.1", default-features = false, features = ["std"] }
