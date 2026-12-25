@@ -29,6 +29,13 @@ export const LAB_PROMPT_TOOLS: PromptToolsInput = {
       count: "number (optional 1..10 results; default 3)",
     },
   },
+  "pace.history": {
+    description:
+      'Return the host 5K training log (gateway server-side tool). Use as source on <Chart id="pace" type="line" source="pace.history" args={{}} title="Last eight 5K paces" xLabel="Run" yLabel="Pace (min/km)" emptyText="No run data yet." /> with no data prop. Returns { data, count, distanceKm, unit, averagePace, averagePaceSec, averagePaceText, fastestPace, fastestPaceText } where data is an array of 8 Chart-ready rows { label, pace (min/km number), paceSec, paceText, distanceKm }.',
+    args: {
+      limit: "number (optional 1..8 most recent runs; default 8)",
+    },
+  },
 };
 
 let basePromptCache: string | undefined;

@@ -170,11 +170,12 @@ function readTraceLines(dir: string): any[] {
 }
 
 describe("gateway default standalone options", () => {
-  test("createDefaultGatewayOptions registers weather.forecast and image.search", () => {
+  test("createDefaultGatewayOptions registers weather.forecast, image.search and pace.history", () => {
     const options = createDefaultGatewayOptions({ port: 2788 });
     expect(options.port).toBe(2788);
     expect(Object.keys(options.sourceTools ?? {}).sort()).toEqual([
       "image.search",
+      "pace.history",
       "weather.forecast",
     ]);
     expect(options.sourceTools?.["weather.forecast"]).toBe(
@@ -182,6 +183,9 @@ describe("gateway default standalone options", () => {
     );
     expect(options.sourceTools?.["image.search"]).toBe(
       serverTools["image.search"],
+    );
+    expect(options.sourceTools?.["pace.history"]).toBe(
+      serverTools["pace.history"],
     );
     expect(typeof startDefaultGateway).toBe("function");
 
