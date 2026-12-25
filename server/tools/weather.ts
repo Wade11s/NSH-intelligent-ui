@@ -390,10 +390,16 @@ export async function warmWeatherService(
       resolveCityGeo("Seattle", fetchImpl, controller.signal, Date.now),
       resolveCityGeo("Portland", fetchImpl, controller.signal, Date.now),
     ]).catch(() => undefined);
-    await fetchImpl(
-      "https://api.open-meteo.com/v1/forecast?latitude=47.6062&longitude=-122.3321&current=temperature_2m",
-      { signal: controller.signal },
-    ).catch(() => undefined);
+    try {
+      const warmRes = await fetchImpl(
+        "https://api.open-meteo.com/v1/forecast?latitude=47.6062&longitude=-122.3321&current=temperature_2m",
+        { signal: controller.signal },
+      );
+      // Consume small warm-up body so keep-alive socket returns to pool.
+      await warmRes.text().catch(() => "");
+    } catch {
+      // Best-effort warm-up only.
+    }
   } finally {
     clearTimeout(timer);
   }

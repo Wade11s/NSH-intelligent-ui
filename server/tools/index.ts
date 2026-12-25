@@ -9,7 +9,6 @@
 import type { ToolEntry } from "./types.ts";
 import {
   createWeatherTool,
-  warmWeatherService,
   weatherTool,
   WEATHER_TOOL_NAME,
   type SingleCityWeather,
@@ -40,4 +39,5 @@ export {
   weatherTool,
   WEATHER_TOOL_NAME,
 };
+export { warmWeatherService } from "./weather.ts";
 export type { ImageResult, ImageSearchResult, MultiCityWeather, SingleCityWeather, ToolEntry };
