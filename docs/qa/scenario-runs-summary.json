@@ -1,0 +1,3745 @@
+{
+  "generatedAt": "2026-12-25T19:30:57.357Z",
+  "gateway": "http://127.0.0.1:8794",
+  "models": [
+    {
+      "id": "auto/kimi-k3.2-flash",
+      "requested": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi"
+    },
+    {
+      "id": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requested": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek"
+    },
+    {
+      "id": "zhipu/glm-5.4",
+      "requested": "zhipu/glm-5.4",
+      "family": "GLM"
+    }
+  ],
+  "scenarios": [
+    "weather-compare",
+    "bagel-scaling",
+    "pace-5k",
+    "draft-diff",
+    "quiz-form",
+    "chit-chat",
+    "image-search",
+    "custom-primitive"
+  ],
+  "runs": [
+    {
+      "scenario": "weather-compare",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "783f0160292a4f77bf0ecbc6e9bf02b5",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "rowColumns2": true,
+        "cardCount": 2,
+        "weatherStatCount": 2,
+        "patchCount": 2
+      },
+      "live": {
+        "metaTMs": 3,
+        "ttftMs": 1848,
+        "firstTagMs": 1928,
+        "firstTagName": "Row",
+        "firstInteractiveMs": 2051,
+        "firstInteractiveName": "Stat",
+        "patches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 3019
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 3116
+          }
+        ],
+        "doneMs": 4923,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7253,
+          "outputTokens": 795
+        },
+        "reasoningChars": 1142,
+        "answerChars": 2724,
+        "frames": 562,
+        "streamError": null,
+        "metaId": "783f0160292a4f77bf0ecbc6e9bf02b5"
+      },
+      "trace": {
+        "id": "783f0160292a4f77bf0ecbc6e9bf02b5",
+        "stats": {
+          "chars": 2724,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 2,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "seattle-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226955256,
+              "patchT": 1798226956221
+            },
+            {
+              "id": "portland-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226955349,
+              "patchT": 1798226956319
+            }
+          ]
+        },
+        "entries": 563,
+        "traceTtftMs": 1845,
+        "traceFirstTagMs": 1925,
+        "traceFirstTagName": "Row",
+        "tracePatches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 3016
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 3114
+          }
+        ],
+        "traceDoneMs": 4921,
+        "traceLeadMs": 1807,
+        "traceFirstInteractiveMs": 2051,
+        "traceFirstInteractiveName": "Stat"
+      },
+      "stats": {
+        "chars": 2724,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 2,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 2,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 2724,
+      "answerPreview": "# Seattle vs. Portland — Current Conditions\n\n<Row columns={2} gap={12}>\n  <Card title=\"Seattle\">\n    <Stat id=\"seattle-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Seattle\" }} unit=\"°C\" hint=\"Current conditions, updated live\" />\n  </Card>\n  <Card title=\"Portland\">\n    <Stat id=\"portland-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Portland\" }} unit=\"°C\" ",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Row"
+        },
+        {
+          "key": "n2",
+          "name": "Card"
+        },
+        {
+          "key": "seattle-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        },
+        {
+          "key": "n3",
+          "name": "Card"
+        },
+        {
+          "key": "portland-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:18.127Z"
+    },
+    {
+      "scenario": "weather-compare",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "aeaab19f3dd04aab9938d3c8321bd93b",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "rowColumns2": true,
+        "cardCount": 2,
+        "weatherStatCount": 2,
+        "patchCount": 2
+      },
+      "live": {
+        "metaTMs": 3,
+        "ttftMs": 3491,
+        "firstTagMs": 3841,
+        "firstTagName": "Row",
+        "firstInteractiveMs": 4874,
+        "firstInteractiveName": "Stat",
+        "patches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 5115
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 5854
+          }
+        ],
+        "doneMs": 17966,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7042,
+          "outputTokens": 516
+        },
+        "reasoningChars": 0,
+        "answerChars": 2491,
+        "frames": 514,
+        "streamError": null,
+        "metaId": "aeaab19f3dd04aab9938d3c8321bd93b"
+      },
+      "trace": {
+        "id": "aeaab19f3dd04aab9938d3c8321bd93b",
+        "stats": {
+          "chars": 2491,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 2,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "seattle-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226958080,
+              "patchT": 1798226958318
+            },
+            {
+              "id": "portland-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226958820,
+              "patchT": 1798226959057
+            }
+          ]
+        },
+        "entries": 515,
+        "traceTtftMs": 3489,
+        "traceFirstTagMs": 3838,
+        "traceFirstTagName": "Row",
+        "tracePatches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 5113
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 5852
+          }
+        ],
+        "traceDoneMs": 17963,
+        "traceLeadMs": 12111,
+        "traceFirstInteractiveMs": 4874,
+        "traceFirstInteractiveName": "Stat"
+      },
+      "stats": {
+        "chars": 2491,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 2,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 2,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 2491,
+      "answerPreview": "## Seattle vs. Portland — Current Weather Comparison\n\n<Row columns={2} gap={12}>\n  <Card title=\"Seattle\">\n    <Stat id=\"seattle-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Seattle\" }} unit=\"°C\" hint=\"Live conditions — compared with Portland\" />\n  </Card>\n  <Card title=\"Portland\">\n    <Stat id=\"portland-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Portla",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Row"
+        },
+        {
+          "key": "n2",
+          "name": "Card"
+        },
+        {
+          "key": "seattle-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        },
+        {
+          "key": "n3",
+          "name": "Card"
+        },
+        {
+          "key": "portland-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:31.175Z"
+    },
+    {
+      "scenario": "weather-compare",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "df9981ec07ef4580ab300a7a0c80c361",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "rowColumns2": true,
+        "cardCount": 2,
+        "weatherStatCount": 2,
+        "patchCount": 2
+      },
+      "live": {
+        "metaTMs": 4,
+        "ttftMs": 1317,
+        "firstTagMs": 1418,
+        "firstTagName": "Row",
+        "firstInteractiveMs": 1664,
+        "firstInteractiveName": "Stat",
+        "patches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 2635
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 2789
+          }
+        ],
+        "doneMs": 3871,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7126,
+          "outputTokens": 458
+        },
+        "reasoningChars": 348,
+        "answerChars": 1814,
+        "frames": 31,
+        "streamError": null,
+        "metaId": "df9981ec07ef4580ab300a7a0c80c361"
+      },
+      "trace": {
+        "id": "df9981ec07ef4580ab300a7a0c80c361",
+        "stats": {
+          "chars": 1814,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 2,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "seattle-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226954868,
+              "patchT": 1798226955837
+            },
+            {
+              "id": "portland-temp",
+              "source": "weather.forecast",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226955020,
+              "patchT": 1798226955990
+            }
+          ]
+        },
+        "entries": 32,
+        "traceTtftMs": 1315,
+        "traceFirstTagMs": 1416,
+        "traceFirstTagName": "Row",
+        "tracePatches": [
+          {
+            "key": "seattle-temp",
+            "kind": "data",
+            "tMs": 2633
+          },
+          {
+            "key": "portland-temp",
+            "kind": "data",
+            "tMs": 2786
+          }
+        ],
+        "traceDoneMs": 3869,
+        "traceLeadMs": 1083,
+        "traceFirstInteractiveMs": 1664,
+        "traceFirstInteractiveName": "Stat"
+      },
+      "stats": {
+        "chars": 1814,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 2,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 2,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1814,
+      "answerPreview": "# Seattle vs. Portland: Current Weather\n\n<Row columns={2} gap={12}>\n  <Card title=\"Seattle\">\n    <Stat id=\"seattle-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Seattle\" }} unit=\"°C\" hint=\"Current conditions in Seattle\" />\n  </Card>\n  <Card title=\"Portland\">\n    <Stat id=\"portland-temp\" label=\"Temperature\" source=\"weather.forecast\" args={{ city: \"Portland\" }} unit=\"°C\" hint=\"C",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Row"
+        },
+        {
+          "key": "n2",
+          "name": "Card"
+        },
+        {
+          "key": "seattle-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        },
+        {
+          "key": "n3",
+          "name": "Card"
+        },
+        {
+          "key": "portland-temp",
+          "name": "Stat",
+          "source": "weather.forecast"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:17.081Z"
+    },
+    {
+      "scenario": "bagel-scaling",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "c9d7c706c4d04a45a91be31f555a6cf5",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "sliderBindBagels": true,
+        "trailingAfterSlider": 1187
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 989,
+        "firstTagMs": 1211,
+        "firstTagName": "Slider",
+        "firstInteractiveMs": 1211,
+        "firstInteractiveName": "Slider",
+        "patches": [],
+        "doneMs": 2533,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7190,
+          "outputTokens": 457
+        },
+        "reasoningChars": 193,
+        "answerChars": 1470,
+        "frames": 119,
+        "streamError": null,
+        "metaId": "c9d7c706c4d04a45a91be31f555a6cf5"
+      },
+      "trace": {
+        "id": "c9d7c706c4d04a45a91be31f555a6cf5",
+        "stats": {
+          "chars": 1470,
+          "tags": 3,
+          "nodes": 3,
+          "plans": 3,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "flourGrams",
+            "waterGrams"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 120,
+        "traceTtftMs": 988,
+        "traceFirstTagMs": 1210,
+        "traceFirstTagName": "Slider",
+        "tracePatches": [],
+        "traceDoneMs": 2532,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 1210,
+        "traceFirstInteractiveName": "Slider"
+      },
+      "stats": {
+        "chars": 1470,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "flourGrams",
+          "waterGrams"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1470,
+      "answerPreview": "Here's a scaled bagel recipe at 60 g flour and 36 g water per bagel.\n\n```logic\nfunction flourGrams(bagels) {\n  return round(bagels * 60);\n}\nfunction waterGrams(bagels) {\n  return round(bagels * 36);\n}\n```\n\n<Slider bind=\"bagels\" initial={3} min={1} max={12} step={1} label=\"Bagels\" />\n\n<Text size=\"lg\" weight=\"semibold\">Flour needed: {flourGrams(state.bagels)} g</Text>\n\n<Text size=\"lg\" weight=\"semibo",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Slider"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "flourGrams",
+        "waterGrams"
+      ],
+      "timestamp": "2026-12-25T19:29:20.661Z"
+    },
+    {
+      "scenario": "bagel-scaling",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "9620c11c634b4a2e9d827ced2028f547",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "sliderBindBagels": true,
+        "trailingAfterSlider": 1094
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 2403,
+        "firstTagMs": 4345,
+        "firstTagName": "Slider",
+        "firstInteractiveMs": 4345,
+        "firstInteractiveName": "Slider",
+        "patches": [],
+        "doneMs": 10532,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6991,
+          "outputTokens": 380
+        },
+        "reasoningChars": 28,
+        "answerChars": 1411,
+        "frames": 367,
+        "streamError": null,
+        "metaId": "9620c11c634b4a2e9d827ced2028f547"
+      },
+      "trace": {
+        "id": "9620c11c634b4a2e9d827ced2028f547",
+        "stats": {
+          "chars": 1411,
+          "tags": 3,
+          "nodes": 3,
+          "plans": 3,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "flourGrams",
+            "waterGrams"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 368,
+        "traceTtftMs": 2403,
+        "traceFirstTagMs": 4345,
+        "traceFirstTagName": "Slider",
+        "tracePatches": [],
+        "traceDoneMs": 10532,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 4345,
+        "traceFirstInteractiveName": "Slider"
+      },
+      "stats": {
+        "chars": 1411,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "flourGrams",
+          "waterGrams"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1411,
+      "answerPreview": "Scale your bagel recipe with the slider below — the base ratio is 60 g flour and 36 g water per bagel.\n\n```logic\nfunction flourGrams(bagels) {\n  return round(bagels * 60);\n}\nfunction waterGrams(bagels) {\n  return round(bagels * 36);\n}\n```\n\n<Slider bind=\"bagels\" initial={3} min={1} max={12} step={1} label=\"Bagels\" />\n\n<Text size=\"lg\" weight=\"semibold\">Flour needed: {flourGrams(state.bagels)} g</Tex",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Slider"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "flourGrams",
+        "waterGrams"
+      ],
+      "timestamp": "2026-12-25T19:29:41.708Z"
+    },
+    {
+      "scenario": "bagel-scaling",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "356b8e4a7d304c3ab2df3ffa665f903d",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "sliderBindBagels": true,
+        "trailingAfterSlider": 666
+      },
+      "live": {
+        "metaTMs": 2,
+        "ttftMs": 1442,
+        "firstTagMs": 1742,
+        "firstTagName": "Slider",
+        "firstInteractiveMs": 1742,
+        "firstInteractiveName": "Slider",
+        "patches": [],
+        "doneMs": 2752,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7067,
+          "outputTokens": 379
+        },
+        "reasoningChars": 392,
+        "answerChars": 910,
+        "frames": 18,
+        "streamError": null,
+        "metaId": "356b8e4a7d304c3ab2df3ffa665f903d"
+      },
+      "trace": {
+        "id": "356b8e4a7d304c3ab2df3ffa665f903d",
+        "stats": {
+          "chars": 910,
+          "tags": 3,
+          "nodes": 3,
+          "plans": 3,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "flourGrams",
+            "waterGrams"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 19,
+        "traceTtftMs": 1441,
+        "traceFirstTagMs": 1741,
+        "traceFirstTagName": "Slider",
+        "tracePatches": [],
+        "traceDoneMs": 2751,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 1741,
+        "traceFirstInteractiveName": "Slider"
+      },
+      "stats": {
+        "chars": 910,
+        "tags": 3,
+        "nodes": 3,
+        "plans": 3,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "flourGrams",
+          "waterGrams"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 910,
+      "answerPreview": "Adjust the slider to scale the bagel dough.\n\n```logic\nfunction flourGrams(bagels) {\n  return bagels * 60;\n}\nfunction waterGrams(bagels) {\n  return bagels * 36;\n}\n```\n\n<Slider bind=\"bagels\" initial={3} min={1} max={12} step={1} label=\"Bagels\" />\n\n<Text size=\"lg\" weight=\"semibold\">Flour: {flourGrams(state.bagels)} g</Text>\n\n<Text size=\"lg\" weight=\"semibold\">Water: {waterGrams(state.bagels)} g</Text>",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Slider"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "flourGrams",
+        "waterGrams"
+      ],
+      "timestamp": "2026-12-25T19:29:19.835Z"
+    },
+    {
+      "scenario": "pace-5k",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "30e438b98f774157861f3a7ef53d8717",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "chartSourcePace": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1073,
+        "firstTagMs": 1241,
+        "firstTagName": "Chart",
+        "firstInteractiveMs": 1241,
+        "firstInteractiveName": "Chart",
+        "patches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 1241
+          }
+        ],
+        "doneMs": 2517,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7166,
+          "outputTokens": 415
+        },
+        "reasoningChars": 427,
+        "answerChars": 1406,
+        "frames": 315,
+        "streamError": null,
+        "metaId": "30e438b98f774157861f3a7ef53d8717"
+      },
+      "trace": {
+        "id": "30e438b98f774157861f3a7ef53d8717",
+        "stats": {
+          "chars": 1406,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "pace",
+              "source": "pace.history",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226961902,
+              "patchT": 1798226961902
+            }
+          ]
+        },
+        "entries": 316,
+        "traceTtftMs": 1072,
+        "traceFirstTagMs": 1240,
+        "traceFirstTagName": "Chart",
+        "tracePatches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 1240
+          }
+        ],
+        "traceDoneMs": 2514,
+        "traceLeadMs": 1274,
+        "traceFirstInteractiveMs": 1240,
+        "traceFirstInteractiveName": "Chart"
+      },
+      "stats": {
+        "chars": 1406,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1406,
+      "answerPreview": "Here are your last eight 5K runs, charted from the host training log.\n\n<Chart id=\"pace\" type=\"line\" source=\"pace.history\" args={{}} title=\"Last eight 5K paces\" xLabel=\"Run\" yLabel=\"Pace (min/km)\" emptyText=\"No run data yet.\" />\n\nThe vertical axis is pace in minutes per kilometre, so a downward slope means you are covering each kilometre in less time — that is a genuine improvement, not a slowdown.",
+      "plans": [
+        {
+          "key": "pace",
+          "name": "Chart",
+          "source": "pace.history"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:23.190Z"
+    },
+    {
+      "scenario": "pace-5k",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "007cace58e5845529278f85fcc7a6e0f",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "chartSourcePace": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 2249,
+        "firstTagMs": 3339,
+        "firstTagName": "Chart",
+        "firstInteractiveMs": 3339,
+        "firstInteractiveName": "Chart",
+        "patches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 3339
+          }
+        ],
+        "doneMs": 8243,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6969,
+          "outputTokens": 246
+        },
+        "reasoningChars": 0,
+        "answerChars": 1075,
+        "frames": 240,
+        "streamError": null,
+        "metaId": "007cace58e5845529278f85fcc7a6e0f"
+      },
+      "trace": {
+        "id": "007cace58e5845529278f85fcc7a6e0f",
+        "stats": {
+          "chars": 1075,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "pace",
+              "source": "pace.history",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226985046,
+              "patchT": 1798226985046
+            }
+          ]
+        },
+        "entries": 241,
+        "traceTtftMs": 2249,
+        "traceFirstTagMs": 3338,
+        "traceFirstTagName": "Chart",
+        "tracePatches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 3338
+          }
+        ],
+        "traceDoneMs": 8243,
+        "traceLeadMs": 4905,
+        "traceFirstInteractiveMs": 3338,
+        "traceFirstInteractiveName": "Chart"
+      },
+      "stats": {
+        "chars": 1075,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1075,
+      "answerPreview": "Here is your pace trend from the last eight 5K runs.\n\n<Chart id=\"pace\" type=\"line\" source=\"pace.history\" args={{}} title=\"Last eight 5K paces\" xLabel=\"Run\" yLabel=\"Pace (min/km)\" emptyText=\"No run data yet.\" />\n\nRemember that for pace, lower is faster, so a line that slopes downward means you are getting quicker. The chart plots each run's pace in minutes per kilometre, ordered from your oldest ru",
+      "plans": [
+        {
+          "key": "pace",
+          "name": "Chart",
+          "source": "pace.history"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:49.952Z"
+    },
+    {
+      "scenario": "pace-5k",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "cfc6a1a95e884bfab909922dce8716c2",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "chartSourcePace": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1111,
+        "firstTagMs": 1412,
+        "firstTagName": "Chart",
+        "firstInteractiveMs": 1412,
+        "firstInteractiveName": "Chart",
+        "patches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 1412
+          }
+        ],
+        "doneMs": 2524,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7045,
+          "outputTokens": 282
+        },
+        "reasoningChars": 290,
+        "answerChars": 1009,
+        "frames": 20,
+        "streamError": null,
+        "metaId": "cfc6a1a95e884bfab909922dce8716c2"
+      },
+      "trace": {
+        "id": "cfc6a1a95e884bfab909922dce8716c2",
+        "stats": {
+          "chars": 1009,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "pace",
+              "source": "pace.history",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226961247,
+              "patchT": 1798226961247
+            }
+          ]
+        },
+        "entries": 21,
+        "traceTtftMs": 1110,
+        "traceFirstTagMs": 1410,
+        "traceFirstTagName": "Chart",
+        "tracePatches": [
+          {
+            "key": "pace",
+            "kind": "data",
+            "tMs": 1411
+          }
+        ],
+        "traceDoneMs": 2520,
+        "traceLeadMs": 1109,
+        "traceFirstInteractiveMs": 1410,
+        "traceFirstInteractiveName": "Chart"
+      },
+      "stats": {
+        "chars": 1009,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1009,
+      "answerPreview": "Here is your last-eight-5K pace trend from the training log.\n\n<Chart id=\"pace\" type=\"line\" source=\"pace.history\" args={{}} title=\"Last eight 5K paces\" xLabel=\"Run\" yLabel=\"Pace (min/km)\" emptyText=\"No run data yet.\" />\n\nA downward slope on this chart means your pace is improving, because lower minutes per kilometer indicate faster running. The left side represents earlier runs, while the right sid",
+      "plans": [
+        {
+          "key": "pace",
+          "name": "Chart",
+          "source": "pace.history"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:22.362Z"
+    },
+    {
+      "scenario": "draft-diff",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "23d1194057eb4f2f88032cb089081e8b",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "diffPlan": true,
+        "unifiedMode": true,
+        "mentionsThursday": true,
+        "mentionsFriday": true
+      },
+      "live": {
+        "metaTMs": 6,
+        "ttftMs": 692,
+        "firstTagMs": 897,
+        "firstTagName": "Diff",
+        "firstInteractiveMs": 897,
+        "firstInteractiveName": "Diff",
+        "patches": [],
+        "doneMs": 1561,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7223,
+          "outputTokens": 252
+        },
+        "reasoningChars": 224,
+        "answerChars": 997,
+        "frames": 199,
+        "streamError": null,
+        "metaId": "23d1194057eb4f2f88032cb089081e8b"
+      },
+      "trace": {
+        "id": "23d1194057eb4f2f88032cb089081e8b",
+        "stats": {
+          "chars": 997,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 200,
+        "traceTtftMs": 689,
+        "traceFirstTagMs": 893,
+        "traceFirstTagName": "Diff",
+        "tracePatches": [],
+        "traceDoneMs": 1556,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 893,
+        "traceFirstInteractiveName": "Diff"
+      },
+      "stats": {
+        "chars": 997,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 997,
+      "answerPreview": "Here is the difference between the two drafts of the launch announcement.\n\n<Diff id=\"draft-diff\" mode=\"unified\" before={\"We will ship the beta on Friday and gather feedback.\\nThe rollout stays limited to the core team.\"} after={\"We will ship the beta on Thursday, then gather feedback from design partners.\\nThe rollout stays limited to the core team.\\nWe will publish a summary every week.\"} />\n\nThe",
+      "plans": [
+        {
+          "key": "draft-diff",
+          "name": "Diff"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:24.754Z"
+    },
+    {
+      "scenario": "draft-diff",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "e358a43ddcbc4ae9bd92f5a425916b1b",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "diffPlan": true,
+        "unifiedMode": true,
+        "mentionsThursday": true,
+        "mentionsFriday": true
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 2436,
+        "firstTagMs": 3730,
+        "firstTagName": "Diff",
+        "firstInteractiveMs": 3730,
+        "firstInteractiveName": "Diff",
+        "patches": [],
+        "doneMs": 6699,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7018,
+          "outputTokens": 210
+        },
+        "reasoningChars": 0,
+        "answerChars": 1036,
+        "frames": 209,
+        "streamError": null,
+        "metaId": "e358a43ddcbc4ae9bd92f5a425916b1b"
+      },
+      "trace": {
+        "id": "e358a43ddcbc4ae9bd92f5a425916b1b",
+        "stats": {
+          "chars": 1036,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 210,
+        "traceTtftMs": 2435,
+        "traceFirstTagMs": 3729,
+        "traceFirstTagName": "Diff",
+        "tracePatches": [],
+        "traceDoneMs": 6697,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 3729,
+        "traceFirstInteractiveName": "Diff"
+      },
+      "stats": {
+        "chars": 1036,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1036,
+      "answerPreview": "Here is a diff of the two launch announcement drafts.\n\n<Diff id=\"draft-diff\" mode=\"unified\" before={\"We will ship the beta on Friday and gather feedback.\\nThe rollout stays limited to the core team.\"} after={\"We will ship the beta on Thursday, then gather feedback from design partners.\\nThe rollout stays limited to the core team.\\nWe will publish a summary every week.\"} />\n\nThe ship date moves up ",
+      "plans": [
+        {
+          "key": "draft-diff",
+          "name": "Diff"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:56.651Z"
+    },
+    {
+      "scenario": "draft-diff",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "e1a13eaf702946bda49b46623c895f41",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "diffPlan": true,
+        "unifiedMode": true,
+        "mentionsThursday": true,
+        "mentionsFriday": true
+      },
+      "live": {
+        "metaTMs": 2,
+        "ttftMs": 893,
+        "firstTagMs": 1097,
+        "firstTagName": "Diff",
+        "firstInteractiveMs": 1097,
+        "firstInteractiveName": "Diff",
+        "patches": [],
+        "doneMs": 1725,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7096,
+          "outputTokens": 213
+        },
+        "reasoningChars": 170,
+        "answerChars": 817,
+        "frames": 12,
+        "streamError": null,
+        "metaId": "e1a13eaf702946bda49b46623c895f41"
+      },
+      "trace": {
+        "id": "e1a13eaf702946bda49b46623c895f41",
+        "stats": {
+          "chars": 817,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 13,
+        "traceTtftMs": 892,
+        "traceFirstTagMs": 1092,
+        "traceFirstTagName": "Diff",
+        "tracePatches": [],
+        "traceDoneMs": 1724,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 1092,
+        "traceFirstInteractiveName": "Diff"
+      },
+      "stats": {
+        "chars": 817,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 817,
+      "answerPreview": "Here are the changes between the two launch announcement drafts.\n\n<Diff id=\"draft-diff\" mode=\"unified\" before={\"We will ship the beta on Friday and gather feedback.\\nThe rollout stays limited to the core team.\"} after={\"We will ship the beta on Thursday, then gather feedback from design partners.\\nThe rollout stays limited to the core team.\\nWe will publish a summary every week.\"} />\n\nThe beta lau",
+      "plans": [
+        {
+          "key": "draft-diff",
+          "name": "Diff"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:24.088Z"
+    },
+    {
+      "scenario": "quiz-form",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "50425c7c30df40a8b264be75e8092425",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 1,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasSelect": true,
+        "hasInput": true,
+        "hasCheckbox": true,
+        "hasButton": true,
+        "hasSubmitQuiz": true
+      },
+      "live": {
+        "metaTMs": 3,
+        "ttftMs": 693,
+        "firstTagMs": 849,
+        "firstTagName": "Select",
+        "firstInteractiveMs": 849,
+        "firstInteractiveName": "Select",
+        "patches": [],
+        "doneMs": 1723,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7104,
+          "outputTokens": 330
+        },
+        "reasoningChars": 200,
+        "answerChars": 1234,
+        "frames": 283,
+        "streamError": null,
+        "metaId": "50425c7c30df40a8b264be75e8092425"
+      },
+      "trace": {
+        "id": "50425c7c30df40a8b264be75e8092425",
+        "stats": {
+          "chars": 1234,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 1,
+          "logicFunctions": 1,
+          "logicFunctionNames": [
+            "submitQuiz"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 284,
+        "traceTtftMs": 692,
+        "traceFirstTagMs": 848,
+        "traceFirstTagName": "Select",
+        "tracePatches": [],
+        "traceDoneMs": 1718,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 848,
+        "traceFirstInteractiveName": "Select"
+      },
+      "stats": {
+        "chars": 1234,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 1,
+        "logicFunctions": 1,
+        "logicFunctionNames": [
+          "submitQuiz"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1234,
+      "answerPreview": "Answer the quick quiz question below.\n\n```logic\nfunction submitQuiz() {\n  set(\"submitted\", true);\n}\n```\n\n<Select bind=\"topic\" initial=\"math\" label=\"Topic\" options={[{ value: \"math\", label: \"Math\" }, { value: \"science\", label: \"Science\" }]} />\n\n<Input bind=\"name\" initial=\"\" label=\"Your name\" placeholder=\"Ada\" />\n\n<Checkbox bind=\"agree\" initial={false} label=\"I agree to the quiz rules\" />\n\n<Button l",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Select"
+        },
+        {
+          "key": "n2",
+          "name": "Input"
+        },
+        {
+          "key": "n3",
+          "name": "Checkbox"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        },
+        {
+          "key": "n5",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "submitQuiz"
+      ],
+      "timestamp": "2026-12-25T19:29:26.483Z"
+    },
+    {
+      "scenario": "quiz-form",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "2886a1621c694227be55be5b01fa6d91",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 1,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasSelect": true,
+        "hasInput": true,
+        "hasCheckbox": true,
+        "hasButton": true,
+        "hasSubmitQuiz": true
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1997,
+        "firstTagMs": 3061,
+        "firstTagName": "Select",
+        "firstInteractiveMs": 3061,
+        "firstInteractiveName": "Select",
+        "patches": [],
+        "doneMs": 6555,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6904,
+          "outputTokens": 232
+        },
+        "reasoningChars": 32,
+        "answerChars": 997,
+        "frames": 224,
+        "streamError": null,
+        "metaId": "2886a1621c694227be55be5b01fa6d91"
+      },
+      "trace": {
+        "id": "2886a1621c694227be55be5b01fa6d91",
+        "stats": {
+          "chars": 997,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 1,
+          "logicFunctions": 1,
+          "logicFunctionNames": [
+            "submitQuiz"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 225,
+        "traceTtftMs": 1995,
+        "traceFirstTagMs": 3060,
+        "traceFirstTagName": "Select",
+        "tracePatches": [],
+        "traceDoneMs": 6553,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 3060,
+        "traceFirstInteractiveName": "Select"
+      },
+      "stats": {
+        "chars": 997,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 1,
+        "logicFunctions": 1,
+        "logicFunctionNames": [
+          "submitQuiz"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 997,
+      "answerPreview": "Answer the quick quiz question below.\n\n```logic\nfunction submitQuiz() {\n  set(\"submitted\", true);\n}\n```\n\n<Select bind=\"topic\" initial=\"math\" label=\"Topic\" options={[{ value: \"math\", label: \"Math\" }, { value: \"science\", label: \"Science\" }]} />\n\n<Input bind=\"name\" initial=\"\" label=\"Your name\" placeholder=\"Ada\" />\n\n<Checkbox bind=\"agree\" initial={false} label=\"I agree to the quiz rules\" />\n\n<Button l",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Select"
+        },
+        {
+          "key": "n2",
+          "name": "Input"
+        },
+        {
+          "key": "n3",
+          "name": "Checkbox"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        },
+        {
+          "key": "n5",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "submitQuiz"
+      ],
+      "timestamp": "2026-12-25T19:30:03.207Z"
+    },
+    {
+      "scenario": "quiz-form",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "d51478521cd64b1a89db9eb44297f68a",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicFunctions": 1,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasSelect": true,
+        "hasInput": true,
+        "hasCheckbox": true,
+        "hasButton": true,
+        "hasSubmitQuiz": true
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1269,
+        "firstTagMs": 1569,
+        "firstTagName": "Select",
+        "firstInteractiveMs": 1569,
+        "firstInteractiveName": "Select",
+        "patches": [],
+        "doneMs": 2395,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6982,
+          "outputTokens": 289
+        },
+        "reasoningChars": 269,
+        "answerChars": 977,
+        "frames": 17,
+        "streamError": null,
+        "metaId": "d51478521cd64b1a89db9eb44297f68a"
+      },
+      "trace": {
+        "id": "d51478521cd64b1a89db9eb44297f68a",
+        "stats": {
+          "chars": 977,
+          "tags": 5,
+          "nodes": 5,
+          "plans": 5,
+          "logicBlocks": 1,
+          "logicFunctions": 1,
+          "logicFunctionNames": [
+            "submitQuiz"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 18,
+        "traceTtftMs": 1268,
+        "traceFirstTagMs": 1568,
+        "traceFirstTagName": "Select",
+        "tracePatches": [],
+        "traceDoneMs": 2391,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 1568,
+        "traceFirstInteractiveName": "Select"
+      },
+      "stats": {
+        "chars": 977,
+        "tags": 5,
+        "nodes": 5,
+        "plans": 5,
+        "logicBlocks": 1,
+        "logicFunctions": 1,
+        "logicFunctionNames": [
+          "submitQuiz"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 977,
+      "answerPreview": "Complete the short quiz form below and submit your answers.\n\n```logic\nfunction submitQuiz() {\n  set(\"submitted\", true);\n}\n```\n\n<Select bind=\"topic\" initial=\"math\" label=\"Topic\" options={[{ value: \"math\", label: \"Math\" }, { value: \"science\", label: \"Science\" }]} />\n\n<Input bind=\"name\" initial=\"\" label=\"Your name\" placeholder=\"Ada\" />\n\n<Checkbox bind=\"agree\" initial={false} label=\"I agree to the qui",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Select"
+        },
+        {
+          "key": "n2",
+          "name": "Input"
+        },
+        {
+          "key": "n3",
+          "name": "Checkbox"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        },
+        {
+          "key": "n5",
+          "name": "Text"
+        }
+      ],
+      "logicFunctionNames": [
+        "submitQuiz"
+      ],
+      "timestamp": "2026-12-25T19:29:26.495Z"
+    },
+    {
+      "scenario": "chit-chat",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "8e430feb7c324599acc8fde4782413ac",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop"
+      },
+      "live": {
+        "metaTMs": 6,
+        "ttftMs": 749,
+        "firstTagMs": null,
+        "firstTagName": null,
+        "firstInteractiveMs": null,
+        "firstInteractiveName": null,
+        "patches": [],
+        "doneMs": 1564,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7018,
+          "outputTokens": 152
+        },
+        "reasoningChars": 145,
+        "answerChars": 483,
+        "frames": 57,
+        "streamError": null,
+        "metaId": "8e430feb7c324599acc8fde4782413ac"
+      },
+      "trace": {
+        "id": "8e430feb7c324599acc8fde4782413ac",
+        "stats": {
+          "chars": 483,
+          "tags": 0,
+          "nodes": 0,
+          "plans": 0,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 58,
+        "traceTtftMs": 748,
+        "traceFirstTagMs": null,
+        "traceFirstTagName": null,
+        "tracePatches": [],
+        "traceDoneMs": 1562,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": null,
+        "traceFirstInteractiveName": null
+      },
+      "stats": {
+        "chars": 483,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 483,
+      "answerPreview": "Hi there — good to just talk for a minute. How's your day going so far? Anything notable happen, or is it one of those steady, unremarkable days that quietly gets things done?\n\nIf you'd like, I can help in a few different ways: talk through a problem you're mulling over, help you plan or organize something, explain a topic you've been curious about, or just keep you company while you think out lou",
+      "plans": [],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:28.047Z"
+    },
+    {
+      "scenario": "chit-chat",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "6b6ee97c83a14917873038b4bdb2d749",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 2618,
+        "firstTagMs": null,
+        "firstTagName": null,
+        "firstInteractiveMs": null,
+        "firstInteractiveName": null,
+        "patches": [],
+        "doneMs": 6334,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6819,
+          "outputTokens": 166
+        },
+        "reasoningChars": 57,
+        "answerChars": 628,
+        "frames": 166,
+        "streamError": null,
+        "metaId": "6b6ee97c83a14917873038b4bdb2d749"
+      },
+      "trace": {
+        "id": "6b6ee97c83a14917873038b4bdb2d749",
+        "stats": {
+          "chars": 628,
+          "tags": 0,
+          "nodes": 0,
+          "plans": 0,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 167,
+        "traceTtftMs": 2616,
+        "traceFirstTagMs": null,
+        "traceFirstTagName": null,
+        "tracePatches": [],
+        "traceDoneMs": 6333,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": null,
+        "traceFirstInteractiveName": null
+      },
+      "stats": {
+        "chars": 628,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 628,
+      "answerPreview": "Hey there! How's your day going so far? I hope it's been kind to you — whether it's been busy and productive, or slow and easy-going. I'm glad you stopped by for a chat.\n\nWhenever you're ready, there's a lot I can help with. I'm happy to talk through an idea, explain a concept, help you write or polish some text, or just keep you company while you think out loud. If you want to get more hands-on l",
+      "plans": [],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:30:09.542Z"
+    },
+    {
+      "scenario": "chit-chat",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "24a1092ea8694642894fdc6599fa748a",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicFunctions": 0,
+        "patchBeforeDone": false,
+        "finishReason": "stop"
+      },
+      "live": {
+        "metaTMs": 2,
+        "ttftMs": 888,
+        "firstTagMs": null,
+        "firstTagName": null,
+        "firstInteractiveMs": null,
+        "firstInteractiveName": null,
+        "patches": [],
+        "doneMs": 1336,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6893,
+          "outputTokens": 97
+        },
+        "reasoningChars": 79,
+        "answerChars": 287,
+        "frames": 7,
+        "streamError": null,
+        "metaId": "24a1092ea8694642894fdc6599fa748a"
+      },
+      "trace": {
+        "id": "24a1092ea8694642894fdc6599fa748a",
+        "stats": {
+          "chars": 287,
+          "tags": 0,
+          "nodes": 0,
+          "plans": 0,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 8,
+        "traceTtftMs": 886,
+        "traceFirstTagMs": null,
+        "traceFirstTagName": null,
+        "tracePatches": [],
+        "traceDoneMs": 1333,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": null,
+        "traceFirstInteractiveName": null
+      },
+      "stats": {
+        "chars": 287,
+        "tags": 0,
+        "nodes": 0,
+        "plans": 0,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 287,
+      "answerPreview": "Hi there! How’s your day going so far—anything especially good, frustrating, or on your mind?\n\nI’m happy to help however you like: talk through a problem or decision, brainstorm ideas, write or edit something, explain a tricky topic, or just keep you company with a relaxed conversation.",
+      "plans": [],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:27.831Z"
+    },
+    {
+      "scenario": "image-search",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "2526830a95e640598f7d6df53479363c",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "imagePlan": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 958,
+        "firstTagMs": 1063,
+        "firstTagName": "Image",
+        "firstInteractiveMs": 1063,
+        "firstInteractiveName": "Image",
+        "patches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 3585
+          }
+        ],
+        "doneMs": 13475,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7290,
+          "outputTokens": 2348
+        },
+        "reasoningChars": 471,
+        "answerChars": 10980,
+        "frames": 2242,
+        "streamError": null,
+        "metaId": "2526830a95e640598f7d6df53479363c"
+      },
+      "trace": {
+        "id": "2526830a95e640598f7d6df53479363c",
+        "stats": {
+          "chars": 10980,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "eiffel",
+              "source": "image.search",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226969108,
+              "patchT": 1798226971632
+            }
+          ]
+        },
+        "entries": 2243,
+        "traceTtftMs": 957,
+        "traceFirstTagMs": 1060,
+        "traceFirstTagName": "Image",
+        "tracePatches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 3584
+          }
+        ],
+        "traceDoneMs": 13473,
+        "traceLeadMs": 9889,
+        "traceFirstInteractiveMs": 1060,
+        "traceFirstInteractiveName": "Image"
+      },
+      "stats": {
+        "chars": 10980,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 10980,
+      "answerPreview": "# Eiffel Tower — Image Search\n\n<Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" />\n\nThe Eiffel Tower stands on the Champ de Mars in the 7th arrondissement of Paris, rising 330 metres from a base that spreads roughly 125 metres square, and it has become the single most recognizable silhouette in the world. Its story begins not ",
+      "plans": [
+        {
+          "key": "eiffel",
+          "name": "Image",
+          "source": "image.search"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:41.524Z"
+    },
+    {
+      "scenario": "image-search",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "a89e526d3bdf4dfd91bfd3ec90c22af7",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "imagePlan": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1439,
+        "firstTagMs": 2267,
+        "firstTagName": "Image",
+        "firstInteractiveMs": 2267,
+        "firstInteractiveName": "Image",
+        "patches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 4889
+          }
+        ],
+        "doneMs": 17418,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7089,
+          "outputTokens": 629
+        },
+        "reasoningChars": 0,
+        "answerChars": 2854,
+        "frames": 626,
+        "streamError": null,
+        "metaId": "a89e526d3bdf4dfd91bfd3ec90c22af7"
+      },
+      "trace": {
+        "id": "a89e526d3bdf4dfd91bfd3ec90c22af7",
+        "stats": {
+          "chars": 2854,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "eiffel",
+              "source": "image.search",
+              "active": false,
+              "status": "completed",
+              "startT": 1798227011807,
+              "patchT": 1798227014431
+            }
+          ]
+        },
+        "entries": 627,
+        "traceTtftMs": 1438,
+        "traceFirstTagMs": 2264,
+        "traceFirstTagName": "Image",
+        "tracePatches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 4888
+          }
+        ],
+        "traceDoneMs": 17416,
+        "traceLeadMs": 12528,
+        "traceFirstInteractiveMs": 2264,
+        "traceFirstInteractiveName": "Image"
+      },
+      "stats": {
+        "chars": 2854,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 2854,
+      "answerPreview": "# Eiffel Tower\n\n<Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" />\n\nThe Eiffel Tower is one of the most recognizable structures on Earth and the undisputed symbol of Paris. It was designed by the French engineer Gustave Eiffel and his firm, Compagnie des Établissements Eiffel, for the 1889 Exposition Universelle held to celeb",
+      "plans": [
+        {
+          "key": "eiffel",
+          "name": "Image",
+          "source": "image.search"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:30:26.962Z"
+    },
+    {
+      "scenario": "image-search",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "ad44d8fd03ab48599b9b159d342989b4",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicFunctions": 0,
+        "patchBeforeDone": true,
+        "finishReason": "stop",
+        "imagePlan": true,
+        "patchKind": "data"
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1936,
+        "firstTagMs": 2225,
+        "firstTagName": "Image",
+        "firstInteractiveMs": 2225,
+        "firstInteractiveName": "Image",
+        "patches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 4697
+          }
+        ],
+        "doneMs": 11502,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7158,
+          "outputTokens": 1454
+        },
+        "reasoningChars": 659,
+        "answerChars": 7322,
+        "frames": 103,
+        "streamError": null,
+        "metaId": "ad44d8fd03ab48599b9b159d342989b4"
+      },
+      "trace": {
+        "id": "ad44d8fd03ab48599b9b159d342989b4",
+        "stats": {
+          "chars": 7322,
+          "tags": 1,
+          "nodes": 1,
+          "plans": 1,
+          "logicBlocks": 0,
+          "logicFunctions": 0,
+          "logicFunctionNames": [],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 1,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": [
+            {
+              "id": "eiffel",
+              "source": "image.search",
+              "active": false,
+              "status": "completed",
+              "startT": 1798226970056,
+              "patchT": 1798226972527
+            }
+          ]
+        },
+        "entries": 104,
+        "traceTtftMs": 1935,
+        "traceFirstTagMs": 2223,
+        "traceFirstTagName": "Image",
+        "tracePatches": [
+          {
+            "key": "eiffel",
+            "kind": "data",
+            "tMs": 4695
+          }
+        ],
+        "traceDoneMs": 11501,
+        "traceLeadMs": 6806,
+        "traceFirstInteractiveMs": 2223,
+        "traceFirstInteractiveName": "Image"
+      },
+      "stats": {
+        "chars": 7322,
+        "tags": 1,
+        "nodes": 1,
+        "plans": 1,
+        "logicBlocks": 0,
+        "logicFunctions": 0,
+        "logicFunctionNames": [],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 1,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 7322,
+      "answerPreview": "# The Eiffel Tower\n<Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" />\n\nThe Eiffel Tower stands on the Champ de Mars in Paris, near the Seine River, and has become one of the most instantly recognizable landmarks in the world. Its construction was closely connected with the Exposition Universelle of 1889, a world’s fair held t",
+      "plans": [
+        {
+          "key": "eiffel",
+          "name": "Image",
+          "source": "image.search"
+        }
+      ],
+      "logicFunctionNames": [],
+      "timestamp": "2026-12-25T19:29:39.334Z"
+    },
+    {
+      "scenario": "custom-primitive",
+      "model": "workbuddy-ai/deepseek-v4.1-flash-sg",
+      "requestedModel": "workbuddy/deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "traceId": "270970665da240c38999f6887403aead",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasBox": true,
+        "hasText": true,
+        "hasCanvas": true,
+        "hasButton": true,
+        "hasDrawSunset": true,
+        "hasAdvanceSunset": true
+      },
+      "live": {
+        "metaTMs": 2,
+        "ttftMs": 6076,
+        "firstTagMs": 7536,
+        "firstTagName": "Box",
+        "firstInteractiveMs": 7645,
+        "firstInteractiveName": "Canvas",
+        "patches": [],
+        "doneMs": 8357,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7185,
+          "outputTokens": 2496
+        },
+        "reasoningChars": 5287,
+        "answerChars": 2635,
+        "frames": 920,
+        "streamError": null,
+        "metaId": "270970665da240c38999f6887403aead"
+      },
+      "trace": {
+        "id": "270970665da240c38999f6887403aead",
+        "stats": {
+          "chars": 2635,
+          "tags": 4,
+          "nodes": 4,
+          "plans": 4,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "drawSunset",
+            "advanceSunset"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 921,
+        "traceTtftMs": 6074,
+        "traceFirstTagMs": 7534,
+        "traceFirstTagName": "Box",
+        "tracePatches": [],
+        "traceDoneMs": 8352,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 7645,
+        "traceFirstInteractiveName": "Canvas"
+      },
+      "stats": {
+        "chars": 2635,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "drawSunset",
+          "advanceSunset"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 2635,
+      "answerPreview": "A token-only Canvas sunset that moves as you step time forward.\n\n```logic\nfunction drawSunset(w, h) {\n  const time = state.time ? state.time : 40;\n  const t = time / 100;\n  clear(\"background\");\n  // sky bands: cool at top, warm near the horizon\n  rect(0, 0, w, h * 0.35, { fill: \"chart-3\" });\n  rect(0, h * 0.35, w, h * 0.25, { fill: \"chart-2\" });\n  rect(0, h * 0.6, w, h * 0.15, { fill: \"chart-1\" })",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Box"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Canvas"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        }
+      ],
+      "logicFunctionNames": [
+        "drawSunset",
+        "advanceSunset"
+      ],
+      "timestamp": "2026-12-25T19:30:57.357Z"
+    },
+    {
+      "scenario": "custom-primitive",
+      "model": "zhipu/glm-5.4",
+      "requestedModel": "zhipu/glm-5.4",
+      "family": "GLM",
+      "traceId": "3cdb0989ab41427ca69471e9d22f708b",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasBox": true,
+        "hasText": true,
+        "hasCanvas": true,
+        "hasButton": true,
+        "hasDrawSunset": true,
+        "hasAdvanceSunset": true
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 2722,
+        "firstTagMs": 11038,
+        "firstTagName": "Box",
+        "firstInteractiveMs": 12040,
+        "firstInteractiveName": "Canvas",
+        "patches": [],
+        "doneMs": 17052,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 6982,
+          "outputTokens": 743
+        },
+        "reasoningChars": 152,
+        "answerChars": 2161,
+        "frames": 717,
+        "streamError": null,
+        "metaId": "3cdb0989ab41427ca69471e9d22f708b"
+      },
+      "trace": {
+        "id": "3cdb0989ab41427ca69471e9d22f708b",
+        "stats": {
+          "chars": 2161,
+          "tags": 4,
+          "nodes": 4,
+          "plans": 4,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "drawSunset",
+            "advanceSunset"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 718,
+        "traceTtftMs": 2720,
+        "traceFirstTagMs": 11036,
+        "traceFirstTagName": "Box",
+        "tracePatches": [],
+        "traceDoneMs": 17050,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 12040,
+        "traceFirstInteractiveName": "Canvas"
+      },
+      "stats": {
+        "chars": 2161,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "drawSunset",
+          "advanceSunset"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 2161,
+      "answerPreview": "Drag the sun across the sky one step at a time with this little sunset simulator.\n\n```logic\nfunction drawSunset(w, h) {\n  clear(\"background\");\n  const t = state.time ? state.time : 40;\n  rect(0, 0, w, h * 0.7, { fill: \"card\", stroke: \"border\", strokeWidth: 1 });\n  const sunX = 20 + (w - 40) * (t / 100);\n  const sunY = 24 + (h * 0.62 - 24) * (t / 100);\n  circle(sunX, sunY, 18, { fill: \"chart-1\" });",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Box"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Canvas"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        }
+      ],
+      "logicFunctionNames": [
+        "drawSunset",
+        "advanceSunset"
+      ],
+      "timestamp": "2026-12-25T19:30:44.020Z"
+    },
+    {
+      "scenario": "custom-primitive",
+      "model": "auto/kimi-k3.2-flash",
+      "requestedModel": "workbuddy/kimi-k3.2-flash",
+      "family": "Kimi",
+      "traceId": "f8b1b082a9a343158a84b8b61ec72581",
+      "ok": true,
+      "error": null,
+      "pass": true,
+      "failures": [],
+      "checks": {
+        "valid": true,
+        "hasErrorDiagnostic": false,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicFunctions": 2,
+        "patchBeforeDone": false,
+        "finishReason": "stop",
+        "hasBox": true,
+        "hasText": true,
+        "hasCanvas": true,
+        "hasButton": true,
+        "hasDrawSunset": true,
+        "hasAdvanceSunset": true
+      },
+      "live": {
+        "metaTMs": 1,
+        "ttftMs": 1793,
+        "firstTagMs": 3893,
+        "firstTagName": "Box",
+        "firstInteractiveMs": 4091,
+        "firstInteractiveName": "Canvas",
+        "patches": [],
+        "doneMs": 5006,
+        "finishReason": "stop",
+        "usage": {
+          "inputTokens": 7058,
+          "outputTokens": 804
+        },
+        "reasoningChars": 702,
+        "answerChars": 1928,
+        "frames": 38,
+        "streamError": null,
+        "metaId": "f8b1b082a9a343158a84b8b61ec72581"
+      },
+      "trace": {
+        "id": "f8b1b082a9a343158a84b8b61ec72581",
+        "stats": {
+          "chars": 1928,
+          "tags": 4,
+          "nodes": 4,
+          "plans": 4,
+          "logicBlocks": 1,
+          "logicFunctions": 2,
+          "logicFunctionNames": [
+            "drawSunset",
+            "advanceSunset"
+          ],
+          "diagnostics": {
+            "total": 0,
+            "retained": 0,
+            "suppressed": 0,
+            "error": 0,
+            "warning": 0,
+            "info": 0
+          },
+          "valid": true,
+          "truncated": false
+        },
+        "diagnostics": [],
+        "scheduler": {
+          "state": "finished",
+          "reason": "finish",
+          "counters": {
+            "triggered": 0,
+            "deduped": 0,
+            "skippedUnsafeArgs": 0,
+            "skippedUnknownTool": 0,
+            "completed": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "timedOut": 0,
+            "active": 0,
+            "queued": 0
+          },
+          "records": []
+        },
+        "entries": 39,
+        "traceTtftMs": 1792,
+        "traceFirstTagMs": 3891,
+        "traceFirstTagName": "Box",
+        "tracePatches": [],
+        "traceDoneMs": 5005,
+        "traceLeadMs": null,
+        "traceFirstInteractiveMs": 4091,
+        "traceFirstInteractiveName": "Canvas"
+      },
+      "stats": {
+        "chars": 1928,
+        "tags": 4,
+        "nodes": 4,
+        "plans": 4,
+        "logicBlocks": 1,
+        "logicFunctions": 2,
+        "logicFunctionNames": [
+          "drawSunset",
+          "advanceSunset"
+        ],
+        "diagnostics": {
+          "total": 0,
+          "retained": 0,
+          "suppressed": 0,
+          "error": 0,
+          "warning": 0,
+          "info": 0
+        },
+        "valid": true,
+        "truncated": false
+      },
+      "diagnosticCodes": [],
+      "schedulerCounters": {
+        "triggered": 0,
+        "deduped": 0,
+        "skippedUnsafeArgs": 0,
+        "skippedUnknownTool": 0,
+        "completed": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "timedOut": 0,
+        "active": 0,
+        "queued": 0
+      },
+      "answerChars": 1928,
+      "answerPreview": "Here is an interactive sunset simulator driven by the time value.\n\n```logic\nfunction drawSunset(w, h) {\n  const t = state.time ? state.time : 40;\n  const horizon = h * 0.72;\n  const sunY = horizon - 120 + t * 1.45;\n  clear(\"background\");\n  rect(0, 0, w, horizon * 0.35, { fill: \"chart-5\" });\n  rect(0, horizon * 0.35, w, horizon * 0.35, { fill: \"chart-4\" });\n  rect(0, horizon * 0.7, w, horizon * 0.3",
+      "plans": [
+        {
+          "key": "n1",
+          "name": "Box"
+        },
+        {
+          "key": "n2",
+          "name": "Text"
+        },
+        {
+          "key": "n3",
+          "name": "Canvas"
+        },
+        {
+          "key": "n4",
+          "name": "Button"
+        }
+      ],
+      "logicFunctionNames": [
+        "drawSunset",
+        "advanceSunset"
+      ],
+      "timestamp": "2026-12-25T19:29:44.342Z"
+    }
+  ],
+  "timingNote": "First-tag/first-interactive timings were recomputed from stored raw traces with the brace/quote-aware scanner (scripts/scenario-tag-scan.ts); firstInteractive fields that the earlier regex left null now carry the raw-trace timestamp."
+}
