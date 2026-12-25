@@ -786,3 +786,28 @@ liveDescribe("live tools (RUN_LIVE_TOOLS=1)", () => {
     120_000,
   );
 });
+
+describe("weather geocoding cache (offline)", () => {
+  test("repeated city geocode hits bounded cache and skips repeat geocode HTTP calls", async () => {
+    let geoCalls = 0;
+    let forecastCalls = 0;
+    const fakeFetch = (async (url: unknown) => {
+      const u = String(url);
+      if (u.includes("geocoding-api.open-meteo.com")) {
+        geoCalls += 1;
+        return new Response(JSON.stringify({ results: [{ latitude: 47.6, longitude: -122.3, name: "Seattle", country: "United States" }] }));
+      }
+      forecastCalls += 1;
+      return new Response(JSON.stringify({ current: { temperature_2m: 12.5, wind_speed_10m: 10 }, daily: { temperature_2m_max: [15], temperature_2m_min: [8] } }));
+    }) as typeof fetch;
+
+    const tool = createWeatherTool({ fetchImpl: fakeFetch });
+    const ctx = { signal: new AbortController().signal, id: "w1", source: "weather.forecast" };
+    const r1 = (await tool.run({ city: "Seattle" }, ctx)) as { temperatureC: number };
+    const r2 = (await tool.run({ city: "seattle " }, ctx)) as { temperatureC: number };
+    expect(r1.temperatureC).toBe(12.5);
+    expect(r2.temperatureC).toBe(12.5);
+    expect(geoCalls).toBe(1);
+    expect(forecastCalls).toBe(2);
+  });
+});

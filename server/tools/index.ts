@@ -39,4 +39,5 @@ export {
   weatherTool,
   WEATHER_TOOL_NAME,
 };
+export { warmWeatherService } from "./weather.ts";
 export type { ImageResult, ImageSearchResult, MultiCityWeather, SingleCityWeather, ToolEntry };

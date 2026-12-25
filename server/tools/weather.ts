@@ -187,12 +187,46 @@ async function fetchJson(
   }
 }
 
-async function fetchCityWeather(
+interface GeoCoordinates {
+  latitude: number;
+  longitude: number;
+  name: string;
+  country: string;
+}
+
+const GEOCODE_TTL_MS = 30 * 60 * 1000;
+const GEOCODE_CACHE_MAX = 256;
+
+// Geocoding results are public city coordinates, so a small bounded TTL cache
+// avoids repeating a network round trip on every early trigger. The cache is
+// partitioned per fetch implementation so tests/hosts never share fake entries.
+const geocodeCaches = new WeakMap<
+  typeof fetch,
+  Map<string, { value: GeoCoordinates; expiresAt: number }>
+>();
+
+function cacheFor(fetchImpl: typeof fetch) {
+  let map = geocodeCaches.get(fetchImpl);
+  if (map === undefined) {
+    map = new Map();
+    geocodeCaches.set(fetchImpl, map);
+  }
+  return map;
+}
+
+async function resolveCityGeo(
   city: string,
   fetchImpl: typeof fetch,
   signal: AbortSignal,
-  fetchedAt: string,
-): Promise<SingleCityWeather> {
+  now: () => number,
+): Promise<GeoCoordinates> {
+  const cache = cacheFor(fetchImpl);
+  const key = city.trim().toLowerCase();
+  const nowMs = now();
+  const cached = cache.get(key);
+  if (cached !== undefined && cached.expiresAt > nowMs) {
+    return cached.value;
+  }
   const geoUrl = `${GEOCODING_URL}?name=${encodeURIComponent(city)}&count=5&language=en&format=json`;
   const geoPayload = await fetchJson(fetchImpl, geoUrl, signal);
   const geoRecord = asRecord(geoPayload);
@@ -213,12 +247,30 @@ async function fetchCityWeather(
   if (latitude === undefined || longitude === undefined) {
     throw new Error("Weather service unavailable");
   }
-  const countryRaw =
+  const country =
     typeof first.country === "string" && first.country.trim().length > 0
       ? first.country.trim()
       : typeof first.country_code === "string"
         ? first.country_code.trim()
         : "";
+  const value: GeoCoordinates = { latitude, longitude, name: placeName, country };
+  if (cache.size >= GEOCODE_CACHE_MAX) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, { value, expiresAt: nowMs + GEOCODE_TTL_MS });
+  return value;
+}
+
+async function fetchCityWeather(
+  city: string,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  fetchedAt: string,
+  now: () => number,
+): Promise<SingleCityWeather> {
+  const geo = await resolveCityGeo(city, fetchImpl, signal, now);
+  const { latitude, longitude, name: placeName, country: countryRaw } = geo;
 
   const forecastUrl =
     `${FORECAST_URL}?latitude=${encodeURIComponent(String(latitude))}` +
@@ -297,11 +349,12 @@ export function createWeatherTool(options: WeatherToolOptions = {}): ToolDef {
           fetchImpl,
           ctx.signal,
           fetchedAt,
+          now,
         );
       }
       const cities = await Promise.all(
         parsed.cities.map((city) =>
-          fetchCityWeather(city, fetchImpl, ctx.signal, fetchedAt),
+          fetchCityWeather(city, fetchImpl, ctx.signal, fetchedAt, now),
         ),
       );
       const first = cities[0];
@@ -321,3 +374,33 @@ export function createWeatherTool(options: WeatherToolOptions = {}): ToolDef {
 }
 
 export const weatherTool: ToolDef = createWeatherTool();
+
+/**
+ * Warm DNS/TLS keep-alive connections for Open-Meteo endpoints and pre-cache
+ * common scenario city coordinates. Best-effort, never throws, offline tests
+ * never call it automatically (called only by the standalone gateway CLI).
+ */
+export async function warmWeatherService(
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    await Promise.all([
+      resolveCityGeo("Seattle", fetchImpl, controller.signal, Date.now),
+      resolveCityGeo("Portland", fetchImpl, controller.signal, Date.now),
+    ]).catch(() => undefined);
+    try {
+      const warmRes = await fetchImpl(
+        "https://api.open-meteo.com/v1/forecast?latitude=47.6062&longitude=-122.3321&current=temperature_2m",
+        { signal: controller.signal },
+      );
+      // Consume small warm-up body so keep-alive socket returns to pool.
+      await warmRes.text().catch(() => "");
+    } catch {
+      // Best-effort warm-up only.
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
