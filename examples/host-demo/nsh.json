@@ -1,0 +1,76 @@
+{
+  "name": "Intelligent UI Host Demo",
+  "id": "io.github.wade11s.iui-host-demo",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-intelligent-ui": {
+      "path": "../.."
+    }
+  },
+  "theme": {
+    "cssVars": {
+      "theme": {
+        "radius": "0.75rem"
+      },
+      "light": {
+        "background": "oklch(0.985 0.008 95)",
+        "foreground": "oklch(0.22 0.02 250)",
+        "card": "oklch(0.995 0.004 95)",
+        "card-foreground": "oklch(0.22 0.02 250)",
+        "popover": "oklch(0.995 0.004 95)",
+        "popover-foreground": "oklch(0.22 0.02 250)",
+        "primary": "oklch(0.5 0.12 195)",
+        "primary-foreground": "oklch(0.985 0.005 195)",
+        "secondary": "oklch(0.95 0.015 195)",
+        "secondary-foreground": "oklch(0.28 0.04 210)",
+        "muted": "oklch(0.955 0.01 95)",
+        "muted-foreground": "oklch(0.5 0.025 240)",
+        "accent": "oklch(0.93 0.03 180)",
+        "accent-foreground": "oklch(0.25 0.04 210)",
+        "destructive": "oklch(0.57 0.22 27)",
+        "border": "oklch(0.9 0.015 95)",
+        "input": "oklch(0.9 0.015 95)",
+        "ring": "oklch(0.58 0.12 195)",
+        "chart-1": "oklch(0.62 0.14 195)",
+        "chart-2": "oklch(0.7 0.14 145)",
+        "chart-3": "oklch(0.78 0.15 85)",
+        "chart-4": "oklch(0.62 0.17 30)",
+        "chart-5": "oklch(0.55 0.16 280)"
+      },
+      "dark": {
+        "background": "oklch(0.16 0.015 250)",
+        "foreground": "oklch(0.95 0.01 95)",
+        "card": "oklch(0.21 0.018 250)",
+        "card-foreground": "oklch(0.95 0.01 95)",
+        "popover": "oklch(0.21 0.018 250)",
+        "popover-foreground": "oklch(0.95 0.01 95)",
+        "primary": "oklch(0.74 0.12 190)",
+        "primary-foreground": "oklch(0.18 0.02 220)",
+        "secondary": "oklch(0.27 0.025 240)",
+        "secondary-foreground": "oklch(0.95 0.01 95)",
+        "muted": "oklch(0.26 0.02 245)",
+        "muted-foreground": "oklch(0.72 0.02 240)",
+        "accent": "oklch(0.32 0.05 190)",
+        "accent-foreground": "oklch(0.95 0.01 95)",
+        "destructive": "oklch(0.68 0.18 22)",
+        "border": "oklch(1 0 0 / 12%)",
+        "input": "oklch(1 0 0 / 16%)",
+        "ring": "oklch(0.68 0.11 190)",
+        "chart-1": "oklch(0.72 0.13 190)",
+        "chart-2": "oklch(0.76 0.13 145)",
+        "chart-3": "oklch(0.82 0.14 85)",
+        "chart-4": "oklch(0.72 0.16 35)",
+        "chart-5": "oklch(0.68 0.15 285)"
+      }
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": ["127.0.0.1", "localhost"]
+    },
+    "openUrl": {
+      "schemes": ["https", "mailto"]
+    }
+  }
+}

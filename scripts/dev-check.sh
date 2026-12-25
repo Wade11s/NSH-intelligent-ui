@@ -15,5 +15,14 @@ nsh build lab/App.tsx
 echo "==> nsh test (lab, hardened headless)"
 (cd lab && nsh test)
 
+echo "==> nsh check (examples/host-demo)"
+(cd examples/host-demo && nsh check --format json .)
+
+echo "==> nsh build (examples/host-demo)"
+(cd examples/host-demo && nsh build App.tsx)
+
+echo "==> nsh test (examples/host-demo)"
+(cd examples/host-demo && nsh test)
+
 echo "==> bun test (server)"
 bun test server
