@@ -9,6 +9,7 @@
 import type { ToolEntry } from "./types.ts";
 import {
   createWeatherTool,
+  warmWeatherService,
   weatherTool,
   WEATHER_TOOL_NAME,
   type SingleCityWeather,

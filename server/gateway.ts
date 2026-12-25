@@ -52,6 +52,7 @@ import {
   type ServerSourceSchedulerOptions,
 } from "./scheduler.ts";
 import { serverTools } from "./tools/index.ts";
+import { warmWeatherService } from "./tools/weather.ts";
 import type { ToolEntry } from "./tools/types.ts";
 import {
   FaultDeltaEmitter,
@@ -1550,6 +1551,7 @@ export function startDefaultGateway(
 if (import.meta.main) {
   const gateway = startDefaultGateway();
   console.log(`iui gateway listening on ${gateway.url}`);
+  void warmWeatherService().catch(() => undefined);
   let shuttingDown = false;
   const shutdown = (): void => {
     if (shuttingDown) return;
