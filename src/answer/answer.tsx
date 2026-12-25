@@ -1,0 +1,1171 @@
+/**
+ * `<IntelligentAnswer>` assembly and render dispatch (SPEC §7.1, §3.3, §3.7,
+ * §3.8).
+ *
+ * Pipeline: `source` -> `StreamLexer` -> `TextView` with `mdx: true` and a
+ * `renderCustom` dispatcher. No dynamic code: expression attributes and inline
+ * expressions run only through the IU-Expr AST evaluator, and event props run
+ * only through the IU-Action executor in `AnswerStore`.
+ */
+
+import {
+  cleanup,
+  computed,
+  effect,
+  ErrorBoundary,
+  Image,
+  Text,
+  View,
+  type Accessor,
+  type JSX,
+} from "nsh";
+import {
+  TextView,
+  type MarkdownExtension,
+  type TextViewBlock,
+  type TextViewCustomNode,
+  type TextViewImage,
+  type TextViewImageContext,
+  type TextViewLinkPressEvent,
+} from "nsh/base";
+
+import {
+  type ComponentSpec,
+  type EventSpec,
+  matchesPropType,
+  type PropSpec,
+} from "../protocol/component-spec";
+import {
+  createDiagnostic,
+  type Diagnostic,
+  E_COMPONENT_THREW,
+  W_INVALID_ACTION,
+  W_PROP_TYPE,
+  W_UNKNOWN_COMPONENT,
+  W_URL_BLOCKED,
+} from "../protocol/diagnostics";
+import { ComponentRegistry } from "../protocol/registry";
+import type { ActionEvent, ActionPlan } from "../expr/action";
+import { evaluateExpressionResult, evaluateSource } from "../expr/evaluator";
+import { isValidStateKey } from "../expr/security";
+import {
+  createAnswerStore,
+  type AnswerStore,
+} from "../store/answer-store";
+import {
+  type AttrPlan,
+  type NodePlan,
+  StreamLexer,
+  type StreamLexerSnapshot,
+} from "../stream/stream-lexer";
+import type {
+  AnswerSource,
+  HostComponentImpl,
+  IntelligentAnswerProps,
+  ToolFn,
+} from "./types";
+import {
+  isAllowedImageUrl,
+  isAllowedLinkUrl,
+  isDocumentAnchor,
+  normalizeUrl,
+  shortenUrl,
+} from "./url";
+
+// ---------------------------------------------------------------------------
+// Internal runtime
+// ---------------------------------------------------------------------------
+
+interface AnswerRuntime {
+  store: AnswerStore;
+  getSpec(name: string): ComponentSpec | undefined;
+  getImpl(name: string): HostComponentImpl | undefined;
+  snapshot: Accessor<StreamLexerSnapshot>;
+  isStreaming: Accessor<boolean>;
+  allowInlineExpressions: boolean;
+  allowLogic: boolean;
+  reportDiagnostic(diagnostic: Diagnostic): void;
+  renderCustom(node: TextViewCustomNode): JSX.Element;
+  extensions: MarkdownExtension[];
+  onLinkPress(event: TextViewLinkPressEvent): void;
+  renderImage(image: TextViewImage, context: TextViewImageContext): JSX.Element;
+  onEvent?: (event: ActionEvent) => void | Promise<void>;
+  tools?: Record<string, ToolFn>;
+}
+
+function hasOwn(record: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return typeof error === "string" ? error : "unknown error";
+}
+
+function valueToText(value: unknown): string {
+  if (value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    value === null
+  ) {
+    return String(value);
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Permissive spec for implementation-only host components
+// ---------------------------------------------------------------------------
+
+const EVENT_NAME_PATTERN = /^on[A-Z][A-Za-z0-9]*$/;
+
+function permissivePropsProxy(): Record<string, PropSpec> {
+  const target: Record<string, PropSpec> = Object.create(null);
+  return new Proxy(target, {
+    get(_target, property) {
+      if (typeof property !== "string") return undefined;
+      if (
+        property === "constructor" ||
+        property === "__proto__" ||
+        property === "then" ||
+        property === "toJSON"
+      ) {
+        return undefined;
+      }
+      return { type: "json" } as PropSpec;
+    },
+    getOwnPropertyDescriptor(_target, property) {
+      if (typeof property !== "string") return undefined;
+      if (
+        property === "constructor" ||
+        property === "__proto__" ||
+        property === "then" ||
+        property === "toJSON"
+      ) {
+        return undefined;
+      }
+      return {
+        value: { type: "json" } as PropSpec,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      };
+    },
+    ownKeys() {
+      return [];
+    },
+  });
+}
+
+function permissiveEventsProxy(): Record<string, EventSpec> {
+  const target: Record<string, EventSpec> = Object.create(null);
+  return new Proxy(target, {
+    get(_target, property) {
+      if (typeof property !== "string") return undefined;
+      return EVENT_NAME_PATTERN.test(property) ? {} : undefined;
+    },
+    getOwnPropertyDescriptor(_target, property) {
+      if (typeof property !== "string") return undefined;
+      if (!EVENT_NAME_PATTERN.test(property)) return undefined;
+      return {
+        value: {} as EventSpec,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      };
+    },
+    ownKeys() {
+      return [];
+    },
+  });
+}
+
+function createPermissiveSpec(name: string): ComponentSpec {
+  return {
+    name,
+    summary: `Host component ${name}`,
+    props: permissivePropsProxy(),
+    events: permissiveEventsProxy(),
+    binding: true,
+    source: true,
+  };
+}
+
+/** Key is the authoritative component name; align a mismatched spec.name. */
+function alignSpecName(spec: unknown, name: string): ComponentSpec | undefined {
+  if (spec === null || typeof spec !== "object" || Array.isArray(spec)) {
+    return undefined;
+  }
+  try {
+    const record = spec as Record<string, unknown>;
+    if (record.name === name) return spec as ComponentSpec;
+    return { ...record, name } as unknown as ComponentSpec;
+  } catch {
+    return undefined;
+  }
+}
+
+function specPropsOf(
+  spec: ComponentSpec | undefined,
+): Record<string, PropSpec> | undefined {
+  if (spec === undefined) return undefined;
+  try {
+    const props = (spec as { props?: unknown }).props;
+    return props !== null && typeof props === "object" && !Array.isArray(props)
+      ? (props as Record<string, PropSpec>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function specEventsOf(
+  spec: ComponentSpec | undefined,
+): Record<string, EventSpec> | undefined {
+  if (spec === undefined) return undefined;
+  try {
+    const events = (spec as { events?: unknown }).events;
+    return events !== null && typeof events === "object" && !Array.isArray(events)
+      ? (events as Record<string, EventSpec>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Small presentational components
+// ---------------------------------------------------------------------------
+
+function StreamingCaret() {
+  return <View class="h-4 w-0.5 rounded-sm bg-muted-foreground" />;
+}
+
+function FallbackCard() {
+  return (
+    <View class="rounded-(--radius) border border-border bg-muted p-3">
+      <Text class="text-sm text-muted-foreground">
+        This interactive content is unavailable
+      </Text>
+    </View>
+  );
+}
+
+function PlaceholderCard(props: { text: string }) {
+  return (
+    <View class="rounded-(--radius) border border-border bg-muted p-3">
+      <Text class="text-sm text-muted-foreground">{props.text}</Text>
+    </View>
+  );
+}
+
+function ErrorFallback(props: {
+  runtime: AnswerRuntime;
+  name: string;
+  nodeKey: string;
+  error: unknown;
+}) {
+  effect(() => {
+    props.runtime.reportDiagnostic(
+      createDiagnostic(
+        E_COMPONENT_THREW,
+        `Component "${props.name}" threw during render`,
+        {
+          key: props.nodeKey,
+          detail: {
+            component: props.name,
+            message: errorMessage(props.error),
+          },
+        },
+      ),
+    );
+  });
+  return <FallbackCard />;
+}
+
+function BlockedImagePlaceholder(props: {
+  runtime: AnswerRuntime;
+  url: string;
+  alt?: string;
+}) {
+  effect(() => {
+    props.runtime.reportDiagnostic(
+      createDiagnostic(W_URL_BLOCKED, "Blocked image URL", {
+        attr: "url",
+        detail: {
+          url: shortenUrl(props.url),
+          ...(props.alt !== undefined ? { alt: props.alt } : {}),
+        },
+      }),
+    );
+  });
+  const label = props.alt ? `Image unavailable: ${props.alt}` : "Image unavailable";
+  return (
+    <View class="rounded-(--radius) border border-border bg-muted p-3">
+      <Text class="text-sm text-muted-foreground">{label}</Text>
+    </View>
+  );
+}
+
+function NestedDocument(props: {
+  blocks: TextViewBlock[];
+  runtime: AnswerRuntime;
+}) {
+  return (
+    <TextView
+      document={{ blocks: props.blocks }}
+      options={{ mdx: true, streaming: props.runtime.isStreaming() }}
+      extensions={props.runtime.extensions}
+      links="report"
+      onLinkPress={(event) => props.runtime.onLinkPress(event)}
+      renderCustom={(node) => props.runtime.renderCustom(node)}
+      renderImage={(image, context) => props.runtime.renderImage(image, context)}
+      streamingCaret={
+        props.runtime.isStreaming() ? <StreamingCaret /> : undefined
+      }
+    />
+  );
+}
+
+function nodeBlocks(node: TextViewCustomNode): TextViewBlock[] {
+  if (Array.isArray(node.children) && node.children.length > 0) {
+    return node.children;
+  }
+  if (Array.isArray(node.content) && node.content.length > 0) {
+    return [{ type: "paragraph", content: node.content }];
+  }
+  if (typeof node.text === "string" && node.text.length > 0) {
+    return [
+      { type: "paragraph", content: [{ type: "text", text: node.text }] },
+    ];
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
+// Inline expression + chart/logic custom nodes
+// ---------------------------------------------------------------------------
+
+function ExpressionView(props: { text: string; runtime: AnswerRuntime }) {
+  const result = computed(() => {
+    const scope = props.runtime.store.scope({});
+    return evaluateSource(props.text, scope, {
+      attr: "expression",
+      silent: true,
+    });
+  });
+
+  effect(() => {
+    const res = result();
+    for (const diagnostic of res.diagnostics) {
+      props.runtime.reportDiagnostic(diagnostic);
+    }
+  });
+
+  const display = (): string => {
+    const res = result();
+    if (res.ok) return valueToText(res.value);
+    return props.text.length > 0 ? `{${props.text}}` : "";
+  };
+
+  return <Text class="text-foreground">{display()}</Text>;
+}
+
+interface ParsedChart {
+  kind: "valid" | "invalid";
+  summary?: string;
+}
+
+function parseChart(text: string): ParsedChart {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { kind: "invalid" };
+  }
+  if (Array.isArray(parsed)) {
+    return { kind: "valid", summary: `Chart (${parsed.length} points)` };
+  }
+  if (parsed !== null && typeof parsed === "object") {
+    const record = parsed as Record<string, unknown>;
+    const type = typeof record.type === "string" ? record.type : "chart";
+    const title = typeof record.title === "string" ? record.title : "";
+    const data = record.data;
+    let points = 0;
+    if (Array.isArray(data)) points = data.length;
+    else if (data !== null && typeof data === "object") {
+      points = Object.keys(data as Record<string, unknown>).length;
+    }
+    const summary = title
+      ? `${title} (${type}, ${points} points)`
+      : `Chart (${type}, ${points} points)`;
+    return { kind: "valid", summary };
+  }
+  return { kind: "valid", summary: "Chart" };
+}
+
+function ChartBlock(props: { text: string; runtime: AnswerRuntime }) {
+  const parsed = computed(() => parseChart(props.text));
+
+  const body = (): JSX.Element => {
+    const chart = parsed();
+    if (chart.kind === "valid") {
+      return (
+        <Text class="text-sm font-medium text-card-foreground">
+          {chart.summary ?? "Chart"}
+        </Text>
+      );
+    }
+    if (props.runtime.isStreaming()) {
+      return <Text class="text-sm text-muted-foreground">Loading chart…</Text>;
+    }
+    return (
+      <Text class="font-mono text-xs text-foreground">{props.text}</Text>
+    );
+  };
+
+  return (
+    <View class="rounded-(--radius) border border-border bg-card p-3">
+      {body()}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Action callbacks
+// ---------------------------------------------------------------------------
+
+function extractActionArgs(
+  args: unknown[],
+): { value: unknown; event: Record<string, unknown> } {
+  if (args.length === 0) return { value: undefined, event: {} };
+  const first = args[0];
+  if (first !== null && typeof first === "object" && !Array.isArray(first)) {
+    const record = first as Record<string, unknown>;
+    let value: unknown;
+    if (hasOwn(record, "checked")) value = record.checked;
+    else if (hasOwn(record, "value")) value = record.value;
+    else if (hasOwn(record, "text")) value = record.text;
+    return { value, event: record };
+  }
+  return { value: first, event: { value: first } };
+}
+
+function ignoreRejection(value: unknown): void {
+  if (
+    value !== null &&
+    (typeof value === "object" || typeof value === "function")
+  ) {
+    const maybe = value as { catch?: unknown };
+    if (typeof maybe.catch === "function") {
+      try {
+        (
+          maybe.catch as (
+            this: unknown,
+            handler: () => void,
+          ) => unknown
+        ).call(maybe, () => {});
+      } catch {
+        // A non-standard thenable must not break UI event handling.
+      }
+    }
+  }
+}
+
+function createActionCallback(
+  attrName: string,
+  action: ActionPlan,
+  planKey: string,
+  runtime: AnswerRuntime,
+  literalProps: Record<string, unknown>,
+): (...args: unknown[]) => void {
+  return (...args: unknown[]) => {
+    const { value, event } = extractActionArgs(args);
+    const data = runtime.store.getData(planKey);
+    try {
+      const options: Record<string, unknown> = {
+        key: planKey,
+        attr: attrName,
+        value,
+        event,
+        data,
+        props: literalProps,
+        onEvent: runtime.onEvent,
+      };
+      if (runtime.tools !== undefined) options.tools = runtime.tools;
+      ignoreRejection(
+        runtime.store.executeAction(action, options as never),
+      );
+    } catch {
+      // Action failures are reported by the store; never throw into UI.
+    }
+  };
+}
+
+function createBindCallback(
+  bindPath: string,
+  planKey: string,
+  runtime: AnswerRuntime,
+  literalProps: Record<string, unknown>,
+): (...args: unknown[]) => void {
+  return (...args: unknown[]) => {
+    const { value, event } = extractActionArgs(args);
+    const data = runtime.store.getData(planKey);
+    try {
+      const options: Record<string, unknown> = {
+        key: planKey,
+        attr: "bind",
+        event,
+        data,
+        props: literalProps,
+        onEvent: runtime.onEvent,
+      };
+      if (runtime.tools !== undefined) options.tools = runtime.tools;
+      ignoreRejection(
+        runtime.store.executeBind(bindPath, value, options as never),
+      );
+    } catch {
+      // Action failures are reported by the store; never throw into UI.
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Node rendering
+// ---------------------------------------------------------------------------
+
+function ComponentHost(props: {
+  impl: HostComponentImpl;
+  nodeProps: Record<string, unknown>;
+}) {
+  const impl = props.impl;
+  const nodeProps = props.nodeProps;
+  return impl(nodeProps) as JSX.Element;
+}
+
+function AnswerNode(props: {
+  plan: NodePlan;
+  node: TextViewCustomNode;
+  runtime: AnswerRuntime;
+}) {
+  const plan = props.plan;
+  const node = props.node;
+  const runtime = props.runtime;
+  const spec = runtime.getSpec(plan.name);
+  const specProps = specPropsOf(spec);
+  const specEvents = specEventsOf(spec);
+  const impl = runtime.getImpl(plan.name);
+
+  if (impl === undefined) {
+    effect(() => {
+      if (spec === undefined) {
+        runtime.reportDiagnostic(
+          createDiagnostic(
+            W_UNKNOWN_COMPONENT,
+            `Unknown component "${plan.name}"`,
+            { key: plan.key, attr: "name", detail: { name: plan.name } },
+          ),
+        );
+      } else {
+        runtime.reportDiagnostic(
+          createDiagnostic(
+            W_UNKNOWN_COMPONENT,
+            `Component "${plan.name}" has no implementation`,
+            { key: plan.key, attr: "name", detail: { name: plan.name } },
+          ),
+        );
+      }
+    });
+    const blocks = nodeBlocks(node);
+    if (blocks.length > 0) {
+      return <NestedDocument blocks={blocks} runtime={runtime} />;
+    }
+    const text = node.text ?? "";
+    if (text.length > 0) {
+      return <Text class="text-foreground">{text}</Text>;
+    }
+    return <View />;
+  }
+
+  // Static required-prop check (the lexer reports W_PROP_REQUIRED too).
+  if (specProps !== undefined) {
+    for (const propName of Object.keys(specProps)) {
+      const propSpec = specProps[propName];
+      if (
+        propSpec !== null &&
+        typeof propSpec === "object" &&
+        propSpec.required === true &&
+        plan.attrs[propName] === undefined &&
+        propSpec.default === undefined
+      ) {
+        return (
+          <PlaceholderCard
+            text={`Component "${plan.name}" needs "${propName}"`}
+          />
+        );
+      }
+    }
+  }
+
+  const literalProps: Record<string, unknown> = Object.create(null);
+  for (const attrName of Object.keys(plan.attrs)) {
+    const attr = plan.attrs[attrName];
+    if (attr.kind === "literal" || attr.kind === "bool") {
+      literalProps[attrName] = attr.value;
+    }
+  }
+
+  const nodeProps: Record<string, unknown> = Object.create(null);
+  const setValue = (name: string, value: unknown): void => {
+    Object.defineProperty(nodeProps, name, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  };
+  const defineGetter = (name: string, getter: () => unknown): void => {
+    Object.defineProperty(nodeProps, name, {
+      get: getter,
+      enumerable: true,
+      configurable: true,
+    });
+  };
+
+  if (specProps !== undefined) {
+    for (const propName of Object.keys(specProps)) {
+      const propSpec = specProps[propName];
+      if (
+        propSpec !== null &&
+        typeof propSpec === "object" &&
+        propSpec.default !== undefined
+      ) {
+        setValue(propName, propSpec.default);
+      }
+    }
+  }
+
+  // `bind="path"` shorthand: value={state.path} + onChange set action.
+  const bindAttr = plan.attrs["bind"];
+  const bindPath =
+    bindAttr !== undefined &&
+    bindAttr.kind === "literal" &&
+    typeof bindAttr.value === "string"
+      ? bindAttr.value
+      : undefined;
+  const validBind =
+    bindPath !== undefined && isValidStateKey(bindPath) ? bindPath : undefined;
+  if (bindPath !== undefined && validBind === undefined) {
+    effect(() => {
+      runtime.reportDiagnostic(
+        createDiagnostic(
+          W_INVALID_ACTION,
+          `Invalid bind path "${String(bindPath)}"`,
+          { key: plan.key, attr: "bind", detail: { path: bindPath } },
+        ),
+      );
+    });
+  }
+  if (validBind !== undefined && plan.initial !== undefined) {
+    runtime.store.initializeCell(validBind, plan.initial);
+  }
+
+  let dataAccessor: (() => unknown) | undefined;
+
+  for (const attrName of Object.keys(plan.attrs)) {
+    const attr: AttrPlan = plan.attrs[attrName];
+    if (
+      attrName === "id" ||
+      attrName === "source" ||
+      attrName === "args" ||
+      attrName === "loading" ||
+      attrName === "error" ||
+      attrName === "bind"
+    ) {
+      continue;
+    }
+    if (attrName === "data") {
+      if (attr.kind === "literal" || attr.kind === "bool") {
+        const fixed = attr.value;
+        dataAccessor = () => fixed;
+      } else if (attr.kind === "expr" && attr.ast !== undefined) {
+        const ast = attr.ast;
+        const fallback = attr.value;
+        const explicit = computed(() => {
+          const slot = runtime.store.getData(plan.key);
+          const scope = runtime.store.scope({
+            key: plan.key,
+            data: slot,
+            props: literalProps,
+          });
+          const result = evaluateExpressionResult(ast, scope, {
+            key: plan.key,
+            attr: "data",
+            silent: true,
+          });
+          return {
+            value: result.ok ? result.value : fallback,
+            diagnostics: result.diagnostics,
+          };
+        });
+        effect(() => {
+          const evaluated = explicit();
+          for (const diagnostic of evaluated.diagnostics) {
+            runtime.reportDiagnostic(diagnostic);
+          }
+        });
+        dataAccessor = () => explicit().value;
+      } else {
+        const fixed = attr.value;
+        dataAccessor = () => fixed;
+      }
+      continue;
+    }
+
+    const rawPropSpec =
+      specProps !== undefined && hasOwn(specProps, attrName)
+        ? specProps[attrName]
+        : undefined;
+    const propSpec: PropSpec | undefined =
+      rawPropSpec !== null && typeof rawPropSpec === "object"
+        ? rawPropSpec
+        : undefined;
+    const rawEventSpec =
+      specEvents !== undefined && hasOwn(specEvents, attrName)
+        ? specEvents[attrName]
+        : undefined;
+    const eventSpec: EventSpec | undefined =
+      rawEventSpec !== null && typeof rawEventSpec === "object"
+        ? rawEventSpec
+        : undefined;
+    const isActionAttr =
+      eventSpec !== undefined ||
+      (propSpec !== undefined && propSpec.type === "action") ||
+      attr.action !== undefined;
+
+    if (isActionAttr) {
+      if (attr.action !== undefined) {
+        const callback = createActionCallback(
+          attrName,
+          attr.action,
+          plan.key,
+          runtime,
+          literalProps,
+        );
+        setValue(attrName, callback);
+      }
+      continue;
+    }
+
+    if (attr.kind === "literal" || attr.kind === "bool") {
+      setValue(attrName, attr.value);
+      continue;
+    }
+
+    if (attr.kind === "expr") {
+      if (attr.ast !== undefined) {
+        const ast = attr.ast;
+        const fallback = propSpec?.default ?? attr.value;
+        const accessor = computed(() => {
+          const dataValue = runtime.store.getData(plan.key);
+          const scope = runtime.store.scope({
+            key: plan.key,
+            data: dataValue,
+            props: literalProps,
+          });
+          const result = evaluateExpressionResult(ast, scope, {
+            key: plan.key,
+            attr: attrName,
+            silent: true,
+          });
+          const diagnostics = result.diagnostics.slice();
+          if (!result.ok) return { value: fallback, diagnostics };
+          let value = result.value;
+          if (value === undefined) value = fallback;
+          if (
+            propSpec !== undefined &&
+            value !== undefined &&
+            !matchesPropType(propSpec, value)
+          ) {
+            diagnostics.push(
+              createDiagnostic(
+                W_PROP_TYPE,
+                `Prop "${attrName}" on component "${plan.name}" expects ${propSpec.type}`,
+                {
+                  key: plan.key,
+                  attr: attrName,
+                  detail: {
+                    component: plan.name,
+                    expected: propSpec.type,
+                  },
+                },
+              ),
+            );
+            return { value: fallback, diagnostics };
+          }
+          return { value, diagnostics };
+        });
+        effect(() => {
+          const evaluated = accessor();
+          for (const diagnostic of evaluated.diagnostics) {
+            runtime.reportDiagnostic(diagnostic);
+          }
+        });
+        defineGetter(attrName, () => accessor().value);
+      } else if (attr.value !== undefined) {
+        setValue(attrName, attr.value);
+      }
+    }
+  }
+
+  if (validBind !== undefined) {
+    defineGetter("value", () => runtime.store.get(validBind));
+    if (!hasOwn(plan.attrs, "onChange")) {
+      setValue(
+        "onChange",
+        createBindCallback(validBind, plan.key, runtime, literalProps),
+      );
+    }
+  }
+
+  // Runtime props (SPEC §3.7).
+  const dataProp = (): unknown =>
+    dataAccessor !== undefined
+      ? dataAccessor()
+      : runtime.store.getData(plan.key);
+  setValue("data", dataProp);
+  setValue("state", runtime.store.stateApi);
+  setValue("key", plan.key);
+  setValue("id", plan.key);
+  if (plan.kind === "group") {
+    setValue(
+      "children",
+      <NestedDocument blocks={nodeBlocks(node)} runtime={runtime} />,
+    );
+  }
+
+  return (
+    <ErrorBoundary
+      fallback={(error) => (
+        <ErrorFallback
+          runtime={runtime}
+          name={plan.name}
+          nodeKey={plan.key}
+          error={error}
+        />
+      )}
+    >
+      <ComponentHost impl={impl} nodeProps={nodeProps} />
+    </ErrorBoundary>
+  );
+}
+
+function dispatchCustomNode(
+  node: TextViewCustomNode,
+  runtime: AnswerRuntime,
+): JSX.Element {
+  if (node.name === "expression") {
+    return <ExpressionView text={node.text ?? ""} runtime={runtime} />;
+  }
+  if (node.name === "chart") {
+    return <ChartBlock text={node.text ?? ""} runtime={runtime} />;
+  }
+  if (node.name === "logic") {
+    // IU-015: compile `logic` fences into the answer's logic function table
+    // and run them through the bounded AST interpreter. Until that lands,
+    // logic blocks stay hidden from rendered output.
+    return <View />;
+  }
+  if (node.name === "IUINode" || node.name === "IUIGroup") {
+    const key = node.attributes?.key ?? "";
+    const plan = runtime.snapshot().plans.get(key);
+    if (plan === undefined) {
+      const blocks = nodeBlocks(node);
+      if (blocks.length > 0) {
+        return <NestedDocument blocks={blocks} runtime={runtime} />;
+      }
+      const text = node.text ?? "";
+      return text.length > 0 ? (
+        <Text class="text-foreground">{text}</Text>
+      ) : (
+        <View />
+      );
+    }
+    return (
+      <ErrorBoundary
+        fallback={(error) => (
+          <ErrorFallback
+            runtime={runtime}
+            name={plan.name}
+            nodeKey={plan.key}
+            error={error}
+          />
+        )}
+      >
+        <AnswerNode plan={plan} node={node} runtime={runtime} />
+      </ErrorBoundary>
+    );
+  }
+  const blocks = nodeBlocks(node);
+  if (blocks.length > 0) {
+    return <NestedDocument blocks={blocks} runtime={runtime} />;
+  }
+  const text = node.text ?? "";
+  return text.length > 0 ? (
+    <Text class="text-foreground">{text}</Text>
+  ) : (
+    <View />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// <IntelligentAnswer>
+// ---------------------------------------------------------------------------
+
+export function IntelligentAnswer(props: IntelligentAnswerProps) {
+  const componentsInput = props.components;
+  const allowInline = props.allowInlineExpressions !== false;
+  const allowLogic = props.allowLogic !== false;
+  const onEvent = props.onEvent;
+  const onOpenUrl = props.onOpenUrl;
+  const onDiagnostic = props.onDiagnostic;
+  const tools = props.tools;
+  const allowedImageHosts = props.allowedImageHosts;
+
+  // Resolve host components: only specs accepted by the registry are used by
+  // the lexer/dispatcher. Plain implementation functions (and invalid specs
+  // with a usable impl) fall back to a validated permissive spec so one bad
+  // registration cannot break rendering.
+  const specByName = new Map<string, ComponentSpec>();
+  const implByName = new Map<string, HostComponentImpl>();
+  const registry = new ComponentRegistry();
+
+  const registerResolved = (
+    name: string,
+    spec: ComponentSpec,
+    impl: HostComponentImpl | undefined,
+  ): boolean => {
+    try {
+      registry.registerComponent({
+        spec,
+        ...(impl !== undefined ? { impl: impl as never } : {}),
+      });
+    } catch {
+      return false;
+    }
+    const validated = registry.getSpec(name);
+    if (validated === undefined) return false;
+    specByName.set(name, validated);
+    if (validated.name !== name) specByName.set(validated.name, validated);
+    if (impl !== undefined) {
+      implByName.set(name, impl);
+      if (validated.name !== name) implByName.set(validated.name, impl);
+    }
+    return true;
+  };
+
+  if (
+    componentsInput !== undefined &&
+    componentsInput !== null &&
+    typeof componentsInput === "object"
+  ) {
+    for (const key of Object.keys(componentsInput)) {
+      const entry = componentsInput[key];
+      if (typeof entry === "function") {
+        registerResolved(key, createPermissiveSpec(key), entry as HostComponentImpl);
+        continue;
+      }
+      if (entry === null || typeof entry !== "object") continue;
+      const registration = entry as {
+        spec?: unknown;
+        impl?: unknown;
+      };
+      const impl =
+        typeof registration.impl === "function"
+          ? (registration.impl as HostComponentImpl)
+          : undefined;
+      const aligned = alignSpecName(registration.spec, key);
+      if (aligned !== undefined && registerResolved(key, aligned, impl)) {
+        continue;
+      }
+      if (impl !== undefined) {
+        registerResolved(key, createPermissiveSpec(key), impl);
+      }
+    }
+  }
+
+  const providedStore = props.store;
+  let store: AnswerStore;
+  let ownsStore = false;
+  if (providedStore !== undefined && providedStore !== null) {
+    store = providedStore;
+  } else {
+    ownsStore = true;
+    store = createAnswerStore({
+      ...(tools !== undefined ? { tools } : {}),
+      ...(onEvent !== undefined ? { onEvent } : {}),
+    });
+    cleanup(() => {
+      store.dispose();
+    });
+  }
+
+  // Deliver diagnostics solely from the store's bounded collector, so both
+  // internal and external store diagnostics (including action failures) reach
+  // the host callback and the per-answer cap cannot be bypassed.
+  const unsubscribeDiagnostic = store.subscribeDiagnostic((diagnostic) => {
+    if (typeof onDiagnostic === "function") {
+      try {
+        onDiagnostic(diagnostic);
+      } catch {
+        // Host diagnostic callbacks must never break rendering.
+      }
+    }
+  });
+  cleanup(() => {
+    unsubscribeDiagnostic();
+  });
+
+  const reportDiagnostic = (diagnostic: Diagnostic): void => {
+    try {
+      store.reportDiagnostic(diagnostic);
+    } catch {
+      // Store collector failures must never break rendering.
+    }
+  };
+
+  const lexer = new StreamLexer({
+    ...(registry.size > 0 ? { registry } : {}),
+    allowInlineExpressions: allowInline,
+    streaming: props.streaming === true,
+  });
+
+  const readSource = (): string => {
+    const source = props.source as unknown;
+    if (typeof source === "function") {
+      try {
+        const value = (source as () => unknown)();
+        return typeof value === "string" ? value : "";
+      } catch {
+        return "";
+      }
+    }
+    return typeof source === "string" ? source : "";
+  };
+
+  const isStreaming = computed(() => props.streaming === true);
+  const snapshot = computed(() => {
+    const raw = readSource();
+    const streaming = isStreaming();
+    let result: StreamLexerSnapshot | undefined;
+    if (lexer.streaming !== streaming) result = lexer.setStreaming(streaming);
+    if (lexer.raw !== raw) result = lexer.setRaw(raw);
+    return result ?? lexer.snapshot();
+  });
+
+  effect(() => {
+    const snap = snapshot();
+    for (const diagnostic of snap.diagnostics) {
+      reportDiagnostic(diagnostic);
+    }
+  });
+
+  const extensions: MarkdownExtension[] = [
+    { name: "chart", language: "chart" },
+    { name: "logic", language: "logic" },
+  ];
+
+  const handleLinkPress = (event: TextViewLinkPressEvent): void => {
+    const url = normalizeUrl(event?.url);
+    if (url.length === 0) return;
+    if (isDocumentAnchor(url)) return;
+    if (isAllowedLinkUrl(url)) {
+      if (typeof onOpenUrl === "function") {
+        try {
+          onOpenUrl(url);
+        } catch {
+          // Host callback errors never break rendering.
+        }
+      }
+      return;
+    }
+    reportDiagnostic(
+      createDiagnostic(W_URL_BLOCKED, "Blocked link URL", {
+        attr: "url",
+        detail: { url: shortenUrl(url) },
+      }),
+    );
+  };
+
+  const runtime: AnswerRuntime = {
+    store,
+    getSpec: (name) => specByName.get(name),
+    getImpl: (name) => implByName.get(name),
+    snapshot,
+    isStreaming,
+    allowInlineExpressions: allowInline,
+    allowLogic,
+    reportDiagnostic,
+    renderCustom: (node) => dispatchCustomNode(node, runtime),
+    extensions,
+    onLinkPress: handleLinkPress,
+    renderImage: (image, _context) => {
+      const src = normalizeUrl(image?.src);
+      const hosts = Array.isArray(allowedImageHosts) ? allowedImageHosts : [];
+      if (isAllowedImageUrl(src, hosts)) {
+        return (
+          <Image
+            src={src}
+            accessibilityLabel={image?.alt ?? "Image"}
+            class="rounded-(--radius)"
+            style={{ width: image?.width, height: image?.height }}
+          />
+        );
+      }
+      return (
+        <BlockedImagePlaceholder
+          runtime={runtime}
+          url={src}
+          {...(image?.alt !== undefined ? { alt: image.alt } : {})}
+        />
+      );
+    },
+    ...(onEvent !== undefined ? { onEvent } : {}),
+    ...(tools !== undefined ? { tools } : {}),
+  };
+
+  return (
+    <View class={`gap-2 p-2 ${props.class ?? ""}`} style={props.style}>
+      <ErrorBoundary
+        fallback={
+          <View class="rounded-(--radius) border border-border bg-muted p-3">
+            <Text class="text-sm text-muted-foreground">
+              This content is unavailable
+            </Text>
+          </View>
+        }
+      >
+        <TextView
+          markdown={snapshot().normalized}
+          options={{ mdx: true, streaming: isStreaming() }}
+          extensions={runtime.extensions}
+          links="report"
+          onLinkPress={(event) => runtime.onLinkPress(event)}
+          renderCustom={(node) => runtime.renderCustom(node)}
+          renderImage={(image, context) => runtime.renderImage(image, context)}
+          streamingCaret={
+            isStreaming() ? <StreamingCaret /> : undefined
+          }
+        />
+      </ErrorBoundary>
+    </View>
+  );
+}
+
+export type { AnswerSource };
