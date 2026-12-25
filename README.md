@@ -68,6 +68,13 @@ The built-in UI layer is also exported from `nsh-intelligent-ui/ui`
 helpers). See `lab/DESIGN.md` for tokens, motion inventory and the design QA
 checklist in `docs/qa/checklist.md`.
 
+## Ecosystem
+
+- [skills/nsh-intelligent-ui/SKILL.md](skills/nsh-intelligent-ui/SKILL.md) — agent skill for building NSH hosts with `nsh-intelligent-ui` (default built-ins, host components/tools, prompt builder, `checkAnswer`, gateway, MCP)
+- [server/mcp.ts](server/mcp.ts) — zero-dependency stdio MCP server (`get_protocol_spec`, `check_answer`, `render_preview`); configuration and usage in [docs/ecosystem.md](docs/ecosystem.md)
+- [examples/host-demo/](examples/host-demo/) — self-contained NSH host app with a custom theme, host domain component (`StockQuote`), local host tool, logic block, Canvas, and tests
+- [docs/ecosystem.md](docs/ecosystem.md) — skill install, MCP client config, example walkthrough, validator CLI (`bun server/check.ts`) and protocol links
+
 ## Development (scaffold)
 
 - `bash scripts/dev-check.sh` — static no-eval audit + `nsh check` + `nsh build` + hardened `nsh test` (headless, primary gate).
