@@ -48,6 +48,12 @@ import {
   type SourceTagEvent,
 } from "./lib/compiler-pass.ts";
 import {
+  ServerSourceScheduler,
+  type ServerSourceSchedulerOptions,
+} from "./scheduler.ts";
+import { serverTools } from "./tools/index.ts";
+import type { ToolEntry } from "./tools/types.ts";
+import {
   FaultDeltaEmitter,
   normalizeFault,
   parseFaultPartial,
@@ -124,6 +130,17 @@ export interface GatewayOptions {
   now?: () => number;
   /** Early-trigger source scheduler hook (#20 / IU-033). */
   onSourceTag?: OnSourceTag;
+  /**
+   * Server-side source tools for early triggers (#20 / IU-033). When set,
+   * each answer pipeline instantiates a `ServerSourceScheduler`; registered
+   * names are also forwarded to `checkAnswer` so `source` tags validate.
+   */
+  sourceTools?: Record<string, ToolEntry>;
+  /** Scheduler tuning/injection for `sourceTools` (clock/timers/summary). */
+  schedulerOptions?: Omit<
+    ServerSourceSchedulerOptions,
+    "tools" | "emitFrame" | "signal"
+  >;
   /** Host tool names forwarded to `checkAnswer` for `source` validation. */
   tools?: CompilerPassOptions["tools"];
   /** Extra compiler pass options (specs/allowLogic/etc.). */
@@ -183,6 +200,36 @@ function resolveDefaultModel(raw: string | undefined): string {
 function formatHostForUrl(host: string): string {
   if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
   return host;
+}
+
+function composeKnownTools(
+  sourceTools: Record<string, ToolEntry> | undefined,
+  tools: CompilerPassOptions["tools"],
+): CompilerPassOptions["tools"] {
+  if (sourceTools === undefined) return tools;
+  const names = new Set<string>();
+  if (Array.isArray(tools)) {
+    for (const item of tools) {
+      if (typeof item === "string") {
+        if (item.length > 0) names.add(item);
+        continue;
+      }
+      if (item !== null && typeof item === "object") {
+        const candidate = (item as { name?: unknown }).name;
+        if (typeof candidate === "string" && candidate.length > 0) {
+          names.add(candidate);
+        }
+      }
+    }
+  } else if (tools !== null && typeof tools === "object") {
+    for (const key of Object.keys(tools as Record<string, unknown>)) {
+      if (key.length > 0) names.add(key);
+    }
+  }
+  for (const key of Object.keys(sourceTools)) {
+    if (key.length > 0) names.add(key);
+  }
+  return Array.from(names);
 }
 
 function safeJsonParse(text: string): unknown {
@@ -736,55 +783,81 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
       // Constructed inside the try block below so a bad compilerOptions
       // override cannot reject before cleanup or leave the SSE stream open.
       let compiler: AnswerCompilerPass | undefined;
+      let sourceScheduler: ServerSourceScheduler | undefined;
+      const emitCompiledFrame = (frame: Frame): boolean => {
+        if (
+          finished ||
+          streamClosed ||
+          hardClosed ||
+          hookAbort.signal.aborted
+        ) {
+          return false;
+        }
+        const parsed = parseFrame(frame);
+        if (!parsed.ok || parsed.frame === undefined) return false;
+        return emitFrame(parsed.frame);
+      };
+      if (options.sourceTools !== undefined) {
+        try {
+          sourceScheduler = new ServerSourceScheduler({
+            now,
+            ...(options.schedulerOptions ?? {}),
+            tools: options.sourceTools,
+            emitFrame: emitCompiledFrame,
+            signal: hookAbort.signal,
+          });
+        } catch {
+          sourceScheduler = undefined;
+        }
+      }
 
       const recordDiagnostics = (result: CheckAnswerResult): void => {
         if (traceDiagnosticsWritten) return;
         traceDiagnosticsWritten = true;
+        const schedulerSummary =
+          sourceScheduler !== undefined ? sourceScheduler.summary() : undefined;
         trace.append({
           t: nextT(),
           type: TRACE_DIAGNOSTICS_TYPE,
           diagnostics: result.diagnostics,
           stats: result.stats,
+          ...(schedulerSummary !== undefined
+            ? { scheduler: schedulerSummary }
+            : {}),
         });
       };
 
       const dispatchSourceTag = (event: SourceTagEvent): void => {
-        if (
-          options.onSourceTag === undefined ||
-          finished ||
-          hookAbort.signal.aborted
-        ) {
+        if (finished || hookAbort.signal.aborted) return;
+        if (options.onSourceTag === undefined && sourceScheduler === undefined) {
           return;
         }
         const context: SourceHookContext = {
           traceId,
           model,
           signal: hookAbort.signal,
-          emitFrame: (frame: Frame): boolean => {
-            if (
-              finished ||
-              streamClosed ||
-              hardClosed ||
-              hookAbort.signal.aborted
-            ) {
-              return false;
-            }
-            const parsed = parseFrame(frame);
-            if (!parsed.ok || parsed.frame === undefined) return false;
-            return emitFrame(parsed.frame);
-          },
+          emitFrame: emitCompiledFrame,
         };
-        try {
-          const result = options.onSourceTag(event, context);
-          if (
-            result !== undefined &&
-            result !== null &&
-            typeof (result as Promise<unknown>).then === "function"
-          ) {
-            Promise.resolve(result).catch(() => {});
+        if (options.onSourceTag !== undefined) {
+          try {
+            const result = options.onSourceTag(event, context);
+            if (
+              result !== undefined &&
+              result !== null &&
+              typeof (result as Promise<unknown>).then === "function"
+            ) {
+              Promise.resolve(result).catch(() => {});
+            }
+          } catch {
+            // Scheduler hooks must never break the answer stream.
           }
-        } catch {
-          // Scheduler hooks must never break the answer stream.
+        }
+        if (sourceScheduler !== undefined) {
+          try {
+            sourceScheduler.trigger(event, context);
+          } catch {
+            // The scheduler must never break the answer stream.
+          }
         }
       };
 
@@ -887,9 +960,10 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
       };
 
       try {
+        const knownTools = composeKnownTools(options.sourceTools, options.tools);
         compiler = new AnswerCompilerPass({
           ...(options.compilerOptions ?? {}),
-          ...(options.tools !== undefined ? { tools: options.tools } : {}),
+          ...(knownTools !== undefined ? { tools: knownTools } : {}),
         });
         const activeCompiler = compiler;
 
@@ -1045,6 +1119,7 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
           emitFrame(done);
         }
 
+        if (sourceScheduler !== undefined) sourceScheduler.finish();
         recordDiagnostics(compileResult);
         finished = true;
         try {
@@ -1078,6 +1153,17 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
           streamClosed = true;
         }
       } finally {
+        if (sourceScheduler !== undefined) {
+          if (
+            streamAbort.signal.aborted ||
+            hookAbort.signal.aborted ||
+            request.signal.aborted
+          ) {
+            sourceScheduler.abort("disconnect");
+          } else {
+            sourceScheduler.finish();
+          }
+        }
         finished = true;
         try {
           hookAbort.abort();
@@ -1436,8 +1522,33 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
   };
 }
 
+/**
+ * Default options for the canonical standalone gateway (`bun server/gateway.ts`):
+ * registers the real server source tools (`weather.forecast`, `image.search`)
+ * so early-trigger patches work out of the box. Caller overrides merge over
+ * the default source tools (useful for tests injecting fakes).
+ */
+export function createDefaultGatewayOptions(
+  overrides: GatewayOptions = {},
+): GatewayOptions {
+  return {
+    ...overrides,
+    sourceTools: {
+      ...serverTools,
+      ...(overrides.sourceTools ?? {}),
+    },
+  };
+}
+
+/** Start the gateway with default real server source tools registered. */
+export function startDefaultGateway(
+  overrides: GatewayOptions = {},
+): GatewayHandle {
+  return startGateway(createDefaultGatewayOptions(overrides));
+}
+
 if (import.meta.main) {
-  const gateway = startGateway();
+  const gateway = startDefaultGateway();
   console.log(`iui gateway listening on ${gateway.url}`);
   let shuttingDown = false;
   const shutdown = (): void => {
