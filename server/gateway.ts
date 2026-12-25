@@ -31,6 +31,7 @@
  */
 
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 import {
   encodeFrame,
   parseFrame,
@@ -63,6 +64,7 @@ import {
   type FaultConfig,
 } from "./lib/fault.ts";
 import {
+  corsHeadersFor,
   errorResponse,
   HttpError,
   isPlainRecord,
@@ -502,6 +504,97 @@ function emptyCompilerResult(): CheckAnswerResult {
       truncated: false,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Lab loopback sample image (GET /lab/sample-image.png)
+// ---------------------------------------------------------------------------
+
+const LAB_SAMPLE_IMAGE_WIDTH = 96;
+const LAB_SAMPLE_IMAGE_HEIGHT = 64;
+
+let labSampleImagePng: Uint8Array | undefined;
+
+function pngCrc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let index = 0; index < bytes.length; index += 1) {
+    crc ^= bytes[index];
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length, false);
+  for (let index = 0; index < 4; index += 1) {
+    out[4 + index] = type.charCodeAt(index);
+  }
+  out.set(data, 8);
+  view.setUint32(8 + data.length, pngCrc32(out.subarray(4, 8 + data.length)), false);
+  return out;
+}
+
+function buildLabSampleImagePng(): Uint8Array {
+  const width = LAB_SAMPLE_IMAGE_WIDTH;
+  const height = LAB_SAMPLE_IMAGE_HEIGHT;
+  const rowBytes = 1 + width * 3;
+  const raw = new Uint8Array(rowBytes * height);
+  let offset = 0;
+  for (let y = 0; y < height; y += 1) {
+    raw[offset] = 0; // filter type: None
+    offset += 1;
+    for (let x = 0; x < width; x += 1) {
+      const stripe = Math.floor(x / 12) % 2 === 0 ? 0 : 26;
+      raw[offset] = Math.min(255, 24 + stripe + Math.round((190 * x) / (width - 1)));
+      raw[offset + 1] = Math.min(255, 70 + stripe + Math.round((100 * y) / (height - 1)));
+      raw[offset + 2] = Math.min(255, 190 - Math.round((110 * y) / (height - 1)) + stripe);
+      offset += 3;
+    }
+  }
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type: truecolor RGB
+  ihdr[10] = 0; // compression
+  ihdr[11] = 0; // filter
+  ihdr[12] = 0; // interlace
+  const idat = new Uint8Array(deflateSync(raw));
+  const signature = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const chunks = [
+    signature,
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", idat),
+    pngChunk("IEND", new Uint8Array(0)),
+  ];
+  let total = 0;
+  for (const chunk of chunks) total += chunk.length;
+  const png = new Uint8Array(total);
+  let position = 0;
+  for (const chunk of chunks) {
+    png.set(chunk, position);
+    position += chunk.length;
+  }
+  return png;
+}
+
+function labSampleImageResponse(request: Request): Response {
+  if (labSampleImagePng === undefined) {
+    labSampleImagePng = buildLabSampleImagePng();
+  }
+  return new Response(labSampleImagePng, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=3600",
+      ...corsHeadersFor(request),
+    },
+  });
 }
 
 export function startGateway(options: GatewayOptions = {}): GatewayHandle {
@@ -1439,6 +1532,10 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
           gateway: "iui-local-gateway",
           version: 1,
         });
+      }
+      if (pathname === "/lab/sample-image.png") {
+        if (request.method !== "GET") return methodNotAllowed(request, "GET");
+        return labSampleImageResponse(request);
       }
       if (pathname === "/models") {
         if (request.method !== "GET") return methodNotAllowed(request, "GET");

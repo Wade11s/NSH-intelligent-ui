@@ -155,8 +155,33 @@ No sound is used by the built-in library.
 - The Web screenshot matrix (`nsh test design-qa.test.tsx --target web
   --headless`) writes **44 PNGs** into `lab-artifacts/qa/` (light/dark ×
   desktop 1100×900 / phone 390×844, plus four focus-visible captures and four
-  checked-state captures) and the test itself regenerates
-  `lab-artifacts/qa/index.json` with the file/harness/state/viewport/scheme/
-  bytes/size entries for that run. The lab manifest grants `fs.write` to `/`
-  so the test can write that gitignored index file; the library itself adds no
+  checked-state captures); `scripts/qa-index.mjs` builds
+  `lab-artifacts/qa/index.json` from those PNGs (file/harness/state/viewport/
+  scheme/bytes/size entries). The lab manifest declares no filesystem
+  capability (`fs` is absent), no model/tool keys, and only the network hosts
+  needed by its gateway/Open-Meteo/image allowlist; the library itself adds no
   capability requirements.
+
+
+## Lab host shell motion inventory
+
+The lab chat shell (`lab/app/ui.tsx`, `lab/app/chat-screen.tsx`,
+`lab/app/message-row.tsx`, `lab/app/panels.tsx`) reuses the same motion
+tokens as the library (150 ms `ease-out` fast feedback, native `animate-pulse`
+for loading only) and gates every transition with reduced-motion classes.
+
+| Surface | State change | Motion mechanism | Tokens / duration | Reduced-motion fallback | Verification evidence |
+| --- | --- | --- | --- | --- | --- |
+| `LabButton` (header, sidebar toggle, Send/Stop/Retry, Reasoning, Inspect, Debug) | Hover wash / press | `transition-all` + `active:scale-[0.97]` + opacity wash | `fast` 150 ms ease-out | `motion-reduce:transition-none`, `motion-reduce:active:scale-100` | `lab-host.test.tsx` keyboard/theme/stop/retry/failure tests; `nsh build` 0 unknown-class warnings |
+| `LabButton` | Disabled / busy | Native `nsh/base` disabled state; `opacity-50`; no press feedback | — | n/a (disabled) | `lab-host.test.tsx` Send/Stop/Retry enabled-state assertions |
+| `LabListButton` (scenario sidebar) | Hover / press / selected | `transition-all` + `hover:bg-muted` + `active:opacity-90` + `selected:border-primary selected:bg-muted` | `fast` 150 ms ease-out | `motion-reduce:transition-none` | `lab-host.test.tsx` scenario selection + keyboard Enter test |
+| `LabTextField` / `LabSelectField` | Hover / focus border, press opacity | `transition-colors` + `hover:border-ring` + `focus-visible:ring-2 ring-ring` | `fast` 150 ms ease-out | `motion-reduce:transition-none` | `lab-host.test.tsx` gateway URL debounce, model select, prompt typing tests |
+| `LabSelectField` popup | Open / close | None: `nsh/base` Select listbox appears/disappears immediately (synchronous keyboard/assistive state) | — | n/a (instant) | `lab-host.test.tsx` model picker open/choose/close assertions |
+| Theme toggle (`setColorScheme`) | Light ↔ dark palette swap | None: tokens resolve immediately; no cross-fade so contrast and text measurement update in the same frame | — | n/a (instant) | `lab-host.test.tsx` root `viewStyle` background-change assertion; `lab-light.png` / `lab-dark.png` |
+| Debug drawer / sidebar `If` panels | Open / close / layout reflow | None: panels mount/unmount immediately; avoids animating layout while messages stream and keeps keyboard focus deterministic | — | n/a (instant) | `lab-host.test.tsx` debug drawer, layout overflow, recycling tests |
+| Reasoning panel | Collapse / expand | None: `If` shows/hides the reasoning block immediately; the disclosure button exposes `expanded` state | — | n/a (instant) | `lab-host.test.tsx` reasoning collapsed/expanded/collapsed assertions |
+| Conversation streaming | New text / components | No entrance animation per delta; `TextView` streaming caret and block-preserving updates; List maintains scroll position | — | n/a (streaming) | `lab-host.test.tsx` streaming, Stop, Retry, recycling tests |
+| `WeatherCard` / `Stat` / `Image` loading | Skeleton / loading state | Native pulse | `loading` pulse | `motion-reduce:animate-none` | `lab-host.test.tsx` WeatherCard real-shape patch and image allowlist tests; `nsh build` 0 warnings |
+| Focus rings on all lab controls | Keyboard focus | Immediate `focus-visible:ring-2 ring-ring` (`boxShadow`), no transition | — | n/a (focus must be immediate) | `lab-host.test.tsx` Tab focus-ring keyboard test |
+
+No sound is used by the lab host shell.
