@@ -25,18 +25,18 @@ export function CheckboxImpl(props: ControlProps): JSX.Element {
 
   return (
     <BaseCheckbox
-      class="min-h-11 flex-row items-center gap-2.5 rounded-(--radius) focus-visible:ring-2 focus-visible:ring-ring hover:bg-muted/40 active:bg-muted/60 disabled:opacity-50"
+      class="min-h-11 flex-row items-center gap-2.5 rounded-(--radius) transition-colors duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring hover:bg-muted/40 active:bg-muted/60 disabled:opacity-50 motion-reduce:transition-none"
       accessibilityLabel={label()}
       checked={checked()}
       disabled={isDisabled(props)}
       onChange={handleChange}
-      indicatorClass="size-5 shrink-0 items-center justify-center rounded-(--radius) border border-input bg-background transition-colors checked:border-primary checked:bg-primary hover:border-ring active:opacity-80 disabled:opacity-40"
+      indicatorClass="size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-background transition-colors duration-150 ease-out checked:border-primary checked:bg-primary hover:border-ring active:opacity-80 disabled:opacity-40 motion-reduce:transition-none"
       indicator={
         <View
           class={
             checked()
-              ? "h-1.5 w-2.5 -rotate-45 border-b-2 border-l-2 border-primary-foreground"
-              : "hidden"
+              ? "h-1.5 w-2.5 -rotate-45 border-b-2 border-l-2 border-primary-foreground opacity-100 transition-opacity duration-150 ease-out motion-reduce:transition-none"
+              : "h-1.5 w-2.5 -rotate-45 border-b-2 border-l-2 border-primary-foreground opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none"
           }
         />
       }

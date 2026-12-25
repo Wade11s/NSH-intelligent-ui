@@ -83,6 +83,10 @@ const WIDTH_CLASS: Record<BoxWidth, string> = {
   "two-thirds": "w-2/3",
 };
 
+/** Surface tone transition tokens (base 200ms, reduced-motion off). */
+export const BOX_TRANSITION_CLASS =
+  "transition-colors duration-200 ease-out motion-reduce:transition-none";
+
 const SURFACE_CLASS: Record<BoxSurface, string> = {
   none: "",
   card: "bg-card",
@@ -253,7 +257,10 @@ export function BoxImpl(props: BoxProps): JSX.Element {
     const surfaceValue = surface();
     parts.push(pick(SURFACE_CLASS, surfaceValue, "none"));
     if (border()) parts.push("border border-border");
-    if (border() || surfaceValue !== "none") parts.push("rounded-(--radius)");
+    if (border() || surfaceValue !== "none") {
+      parts.push("rounded-(--radius)");
+    }
+    parts.push(BOX_TRANSITION_CLASS);
     return parts.filter((part) => part.length > 0).join(" ");
   };
 

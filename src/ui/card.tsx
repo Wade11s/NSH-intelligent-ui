@@ -66,6 +66,10 @@ const BODY_CLASS: Record<CardTone, string> = {
   destructive: "text-primary-foreground",
 };
 
+/** Surface tone transition tokens (base 200ms, reduced-motion off). */
+export const CARD_TRANSITION_CLASS =
+  "transition-colors duration-200 ease-out motion-reduce:transition-none";
+
 function normalizeTone(value: unknown): CardTone {
   return typeof value === "string" &&
     (TONES as readonly string[]).indexOf(value) >= 0
@@ -83,7 +87,7 @@ export function CardImpl(props: CardProps): JSX.Element {
   const subtitle = (): string => asText(props.subtitle);
 
   const containerClass = (): string =>
-    `gap-2 rounded-(--radius) border border-border p-4 ${SURFACE_CLASS[tone()]}`;
+    `gap-2 rounded-(--radius) border border-border p-4 ${CARD_TRANSITION_CLASS} ${SURFACE_CLASS[tone()]}`;
   const titleClass = (): string =>
     `text-base font-semibold ${TITLE_CLASS[tone()]}`;
   const subtitleClass = (): string => `text-sm ${SUBTITLE_CLASS[tone()]}`;

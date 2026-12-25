@@ -6,6 +6,7 @@
     "nsh-intelligent-ui": "src/index.tsx",
     "nsh-intelligent-ui/prompt": "src/prompt/index.tsx",
     "nsh-intelligent-ui/server": "src/server/index.tsx",
-    "nsh-intelligent-ui/testkit": "src/testkit/index.tsx"
+    "nsh-intelligent-ui/testkit": "src/testkit/index.tsx",
+    "nsh-intelligent-ui/ui": "src/ui/index.ts"
   }
 }

@@ -192,7 +192,7 @@ export function ProgressImpl(props: ProgressProps): JSX.Element {
             class="w-full"
             accessibilityLabel={accessibilityName()}
             trackClass={trackClass}
-            indicatorClass={`h-2 w-1/3 rounded-full ${indicatorToneClass(tone())} animate-pulse`}
+            indicatorClass={`h-2 w-1/3 rounded-full ${indicatorToneClass(tone())} animate-pulse motion-reduce:animate-none`}
           />
           <Text class="text-xs text-muted-foreground">Loading…</Text>
         </View>

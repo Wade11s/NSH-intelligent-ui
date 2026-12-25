@@ -56,10 +56,10 @@ export function SliderImpl(props: ControlProps): JSX.Element {
         max={max()}
         step={step()}
         disabled={isDisabled(props)}
-        trackClass="h-11 justify-center rounded-(--radius) hover:opacity-95 active:opacity-90 disabled:opacity-50"
+        trackClass="h-11 justify-center rounded-(--radius) transition-opacity duration-150 ease-out hover:opacity-95 active:opacity-90 disabled:opacity-50 motion-reduce:transition-none"
         indicatorClass="h-1.5 rounded-full bg-muted disabled:opacity-50"
         rangeClass="rounded-full bg-primary disabled:opacity-40"
-        thumbClass="size-5 rounded-full border-2 border-primary bg-background shadow-sm transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring disabled:border-muted-foreground disabled:opacity-40"
+        thumbClass="size-5 rounded-full border-2 border-primary bg-background shadow-sm transition-transform duration-150 ease-out hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring disabled:border-muted-foreground disabled:opacity-40 motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
         onChange={handleChange}
       />
     </View>

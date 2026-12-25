@@ -442,7 +442,7 @@ Primitives accept only token/enum props (never raw CSS, hex colors, or arbitrary
 | `Switch` | `bind`/`value`, `initial`, `label`, `hint?`, `disabled?` | Wraps `Switch`; clickable label; 44pt target |
 | `Checkbox` | `bind`/`value`, `initial`, `label`, `disabled?` | Wraps `Checkbox`; boolean semantics via `checked`/`value` |
 | `Input` | `bind`/`value`, `initial`, `label`, `placeholder?`, `multiline?`, `keyboardType?: "default" \| "decimal-pad" \| "email-address" \| "url"`, `submit?` | Wraps `Input`; controlled via state; `accessibilityLabel=label`; CJK composition must not submit prematurely |
-| `Select` | `bind`/`value`, `initial`, `label`, `options: {value:string,label:string}[]`, `placeholder?` | Wraps `Select` (desktop popover / phone sheet) |
+| `Select` | `bind`/`value`, `initial`, `label`, `options: {value:string,label:string}[]`, `placeholder?, disabled?` | Wraps `Select` (desktop popover / phone sheet) |
 | `Button` | `label` (or children text), `tone?: "primary" \| "secondary" \| "ghost" \| "destructive"`, `onPress: action`, `disabled?: expr`, `busy?: expr` | Wraps `Button`; default primary; `busy` disables and shows progress; native keyboard Enter/Space |
 
 ### 5.3 Data display (`children: "none"`, `source: true`)

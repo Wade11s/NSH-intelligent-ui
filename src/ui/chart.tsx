@@ -548,7 +548,7 @@ export function ChartImpl(props: ChartProps): JSX.Element {
             </Text>
           ) : null}
           <View
-            class="w-full animate-pulse rounded-(--radius) bg-muted"
+            class="w-full animate-pulse rounded-(--radius) bg-muted motion-reduce:animate-none"
             style={{ height: heightValue() }}
           />
           <Text class="text-xs text-muted-foreground">Loading chart…</Text>

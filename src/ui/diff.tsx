@@ -72,8 +72,8 @@ export function DiffImpl(props: DiffProps): JSX.Element {
     if (kind === "loading") {
       return (
         <View class="gap-2 p-3">
-          <View class="h-4 w-2/3 rounded-sm bg-muted animate-pulse" />
-          <View class="h-4 w-1/2 rounded-sm bg-muted animate-pulse" />
+          <View class="h-4 w-2/3 rounded-sm bg-muted animate-pulse motion-reduce:animate-none" />
+          <View class="h-4 w-1/2 rounded-sm bg-muted animate-pulse motion-reduce:animate-none" />
           <Text class="text-xs text-muted-foreground">Loading diff…</Text>
         </View>
       );
