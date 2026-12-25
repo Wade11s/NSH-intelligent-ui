@@ -1,0 +1,25 @@
+{
+  "name": "Intelligent UI Lab (Restricted)",
+  "id": "io.github.wade11s.intelligentuilab",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-intelligent-ui": {
+      "path": ".."
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "127.0.0.1",
+        "localhost"
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https"
+      ]
+    },
+    "host": []
+  }
+}

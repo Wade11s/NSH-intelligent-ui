@@ -1,0 +1,711 @@
+/**
+ * Lab chat screen (SPEC §8.2): scenario sidebar, conversation List,
+ * composer with Stop/Retry, gateway/Direct switch, theme toggle, reasoning
+ * panels and the debug drawer.
+ */
+
+import {
+  cleanup,
+  colorScheme,
+  computed,
+  effect,
+  List,
+  Scroll,
+  setColorScheme,
+  signal,
+  Text,
+  View,
+  windowSize,
+  type JSX,
+} from "nsh";
+import {
+  PROTOCOL_VERSION,
+  type ActionTool,
+} from "nsh-intelligent-ui";
+import { ClientSourceScheduler } from "./client-sources";
+import { createLabClientTools } from "./client-tools";
+import { streamDirectScenario } from "./direct";
+import { ConversationRow } from "./message-row";
+import { DebugDrawer } from "./panels";
+import { buildGatewayMessages } from "./prompt";
+import {
+  DEFAULT_GATEWAY_URL,
+  DEFAULT_MODEL_ID,
+  DEFAULT_MODELS,
+  LAB_SCENARIOS,
+  scenarioById,
+} from "./scenarios";
+import { SessionManager } from "./session-manager";
+import { labComponentSpecs } from "./specs";
+import {
+  defaultFetch,
+  fetchModels,
+  fetchTrace,
+  parseGatewayUrl,
+  streamAnswerFromGateway,
+  type FetchLike,
+} from "./transport";
+import type { LabMode, LabScenario } from "./types";
+import { errorMessage } from "./util";
+import {
+  LabButton,
+  LabListButton,
+  LabSelectField,
+  LabTextField,
+} from "./ui";
+
+export interface ChatScreenProps {
+  /** Injected fetch for deterministic L2 tests (defaults to global fetch). */
+  fetchImpl?: FetchLike;
+  /** Optional pre-built SessionManager (harness needs to inspect it). */
+  manager?: SessionManager;
+  initialMode?: LabMode;
+  initialGatewayUrl?: string;
+  initialModel?: string;
+  initialScenarioId?: string;
+  /** Overrides merged over the built-in direct-mode client tools. */
+  directTools?: Record<string, ActionTool>;
+  /** Disable the automatic /models request at startup (tests). */
+  autoLoadModels?: boolean;
+}
+
+/** Create a SessionManager wired with the lab client tools + Direct scheduler. */
+export function createLabSessionManager(options: {
+  getMode: () => LabMode;
+  fetchImpl?: FetchLike;
+  gatewayUrl?: () => string;
+  directTools?: Record<string, ActionTool>;
+  maxLiveStores?: number;
+}): SessionManager {
+  const baseTools = createLabClientTools({
+    ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.gatewayUrl !== undefined ? { gatewayUrl: options.gatewayUrl } : {}),
+  });
+  const tools =
+    options.directTools !== undefined
+      ? { ...baseTools, ...options.directTools }
+      : baseTools;
+  return new SessionManager({
+    ...(options.maxLiveStores !== undefined
+      ? { maxLiveStores: options.maxLiveStores }
+      : {}),
+    toolsByMode: { direct: tools },
+    sourceSchedulerFactory: (_id, mode) =>
+      mode === "direct"
+        ? new ClientSourceScheduler({ tools, specs: labComponentSpecs() })
+        : undefined,
+  });
+}
+
+const TRACE_TIMEOUT_MS = 4000;
+const MODEL_DEBOUNCE_MS = 350;
+
+export function ChatScreen(props: ChatScreenProps): JSX.Element {
+  const fetchImpl = props.fetchImpl ?? defaultFetch;
+
+  const mode = signal<LabMode>(props.initialMode ?? "gateway");
+  const gatewayUrl = signal(props.initialGatewayUrl ?? DEFAULT_GATEWAY_URL);
+  const models = signal<string[]>([...DEFAULT_MODELS]);
+  const modelsLoading = signal(false);
+  const modelsStatus = signal("Fallback models");
+  const selectedModel = signal(props.initialModel ?? DEFAULT_MODEL_ID);
+  const selectedScenarioId = signal<string | null>(
+    props.initialScenarioId ?? null,
+  );
+  const draft = signal("");
+  const sidebarDesktop = signal(true);
+  const sidebarNarrow = signal(false);
+  const debugOpen = signal(false);
+  const selectedMessageId = signal<string | null>(null);
+  const reasoningExpanded = signal<Record<string, boolean>>({});
+  const activeAssistantId = signal<string | null>(null);
+  const lastError = signal<string | null>(null);
+
+  const baseTools = createLabClientTools({
+    fetchImpl,
+    gatewayUrl: () => gatewayUrl(),
+  });
+  const clientTools =
+    props.directTools !== undefined
+      ? { ...baseTools, ...props.directTools }
+      : baseTools;
+
+  const alive = { value: true };
+  const manager =
+    props.manager ??
+    new SessionManager({
+      toolsByMode: { direct: clientTools },
+      sourceSchedulerFactory: (_id, messageMode) =>
+        messageMode === "direct"
+          ? new ClientSourceScheduler({ tools: clientTools, specs: labComponentSpecs() })
+          : undefined,
+    });
+
+  let modelLoadSeq = 0;
+  let modelLoadController: AbortController | undefined;
+  let modelLoadTimer: ReturnType<typeof setTimeout> | undefined;
+  let modelLoadInitialized = false;
+  const traceControllers = new Set<AbortController>();
+  const traceTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  cleanup(() => {
+    alive.value = false;
+    if (modelLoadTimer !== undefined) {
+      clearTimeout(modelLoadTimer);
+      modelLoadTimer = undefined;
+    }
+    if (modelLoadController !== undefined) {
+      try {
+        modelLoadController.abort();
+      } catch {
+        // Ignore abort failures.
+      }
+      modelLoadController = undefined;
+    }
+    for (const timer of traceTimers) clearTimeout(timer);
+    traceTimers.clear();
+    for (const controller of traceControllers) {
+      try {
+        controller.abort();
+      } catch {
+        // Ignore abort failures.
+      }
+    }
+    traceControllers.clear();
+    manager.disposeAll();
+  });
+
+  const isNarrow = computed(() => windowSize().width < 820);
+  const sidebarShown = (): boolean =>
+    isNarrow() ? sidebarNarrow() : sidebarDesktop();
+  const toggleSidebar = (): void => {
+    if (isNarrow()) sidebarNarrow.update((value) => !value);
+    else sidebarDesktop.update((value) => !value);
+  };
+
+  const selectedScenario = computed(() => scenarioById(selectedScenarioId()));
+  const modelsItems = computed(() =>
+    models().map((id) => ({ value: id, title: id })),
+  );
+
+  const loadModelsFor = async (urlOverride?: string): Promise<void> => {
+    const resolvedUrl = urlOverride !== undefined ? urlOverride : gatewayUrl();
+    const parsed = parseGatewayUrl(resolvedUrl);
+    if (modelLoadTimer !== undefined) {
+      clearTimeout(modelLoadTimer);
+      modelLoadTimer = undefined;
+    }
+    modelLoadSeq += 1;
+    const seq = modelLoadSeq;
+    if (modelLoadController !== undefined) {
+      try {
+        modelLoadController.abort();
+      } catch {
+        // Ignore abort failures.
+      }
+      modelLoadController = undefined;
+    }
+    if (!parsed.ok) {
+      if (alive.value) {
+        modelsLoading.set(false);
+        modelsStatus.set(`Invalid gateway URL: ${parsed.error}`);
+      }
+      return;
+    }
+    const controller = new AbortController();
+    modelLoadController = controller;
+    if (alive.value) {
+      modelsLoading.set(true);
+      modelsStatus.set("Loading models…");
+    }
+    try {
+      const ids = await fetchModels(parsed.baseUrl, fetchImpl, controller.signal);
+      if (!alive.value || seq !== modelLoadSeq || controller.signal.aborted) return;
+      if (ids.length === 0) {
+        models.set([...DEFAULT_MODELS]);
+        modelsStatus.set("Fallback models");
+        modelsLoading.set(false);
+        return;
+      }
+      models.set(ids);
+      modelsStatus.set("Gateway models");
+      modelsLoading.set(false);
+      if (ids.indexOf(selectedModel()) < 0) selectedModel.set(ids[0]);
+    } catch {
+      if (!alive.value || seq !== modelLoadSeq || controller.signal.aborted) return;
+      models.set([...DEFAULT_MODELS]);
+      modelsStatus.set("Fallback models");
+      modelsLoading.set(false);
+    } finally {
+      if (modelLoadController === controller) modelLoadController = undefined;
+    }
+  };
+
+  if (props.autoLoadModels !== false) {
+    effect(() => {
+      const currentMode = mode();
+      const url = gatewayUrl();
+      if (currentMode !== "gateway") {
+        if (modelLoadController !== undefined) {
+          try {
+            modelLoadController.abort();
+          } catch {
+            // Ignore abort failures.
+          }
+          modelLoadController = undefined;
+        }
+        return;
+      }
+      if (!modelLoadInitialized) {
+        modelLoadInitialized = true;
+        void loadModelsFor(url);
+        return;
+      }
+      const timer = setTimeout(() => {
+        if (modelLoadTimer === timer) modelLoadTimer = undefined;
+        if (alive.value) void loadModelsFor(url);
+      }, MODEL_DEBOUNCE_MS);
+      modelLoadTimer = timer;
+      return () => {
+        if (modelLoadTimer === timer) {
+          clearTimeout(modelLoadTimer);
+          modelLoadTimer = undefined;
+        }
+      };
+    });
+  }
+
+  const selectScenario = (scenario: LabScenario): void => {
+    selectedScenarioId.set(scenario.id);
+    draft.set(scenario.prompt);
+    lastError.set(null);
+  };
+
+  const streaming = computed(() => {
+    const id = activeAssistantId();
+    if (id === null) return false;
+    const store = manager.getStore(id);
+    return store !== undefined ? store.streaming() : false;
+  });
+
+  const canSend = computed(() => {
+    return activeAssistantId() === null && draft().trim().length > 0;
+  });
+
+  const canRetry = computed(() => {
+    if (activeAssistantId() !== null) return false;
+    return manager.retry(selectedMessageId() ?? undefined) !== undefined;
+  });
+
+  const startTraceFetch = (
+    messageId: string,
+    baseUrl: string,
+    traceId: string,
+  ): void => {
+    manager.setTraceInfo(messageId, { status: "loading" });
+    const controller = new AbortController();
+    traceControllers.add(controller);
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (apply: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        traceTimers.delete(timer);
+        timer = undefined;
+      }
+      traceControllers.delete(controller);
+      if (alive.value) apply();
+    };
+    timer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {
+        // Ignore abort failures.
+      }
+      finish(() => {
+        manager.setTraceInfo(messageId, {
+          status: "error",
+          message: "Trace request timed out",
+        });
+      });
+    }, TRACE_TIMEOUT_MS);
+    traceTimers.add(timer);
+    void fetchTrace(baseUrl, traceId, fetchImpl, controller.signal).then(
+      (trace) => {
+        finish(() => manager.setTraceInfo(messageId, { status: "ready", trace }));
+      },
+      (error: unknown) => {
+        finish(() => {
+          manager.setTraceInfo(messageId, {
+            status: "error",
+            message: controller.signal.aborted
+              ? "Trace request timed out"
+              : errorMessage(error),
+          });
+        });
+      },
+    );
+  };
+
+  const sendPrompt = async (promptOverride?: string): Promise<void> => {
+    const rawText = promptOverride !== undefined ? promptOverride : draft();
+    const text = rawText.trim();
+    if (text.length === 0) return;
+    if (activeAssistantId() !== null) return;
+    const runMode = mode();
+    let requestUrl = "";
+    if (runMode === "gateway") {
+      const parsed = parseGatewayUrl(gatewayUrl());
+      if (!parsed.ok) {
+        lastError.set(`Invalid gateway URL: ${parsed.error}`);
+        return;
+      }
+      requestUrl = parsed.baseUrl;
+    }
+    lastError.set(null);
+    const scenario = selectedScenario();
+    const scenarioId = scenario !== undefined ? scenario.id : undefined;
+    manager.addUserMessage(manager.allocateId("u"), text, scenarioId);
+    const assistantId = manager.allocateId("a");
+    manager.createAssistantMessage(assistantId, {
+      ...(scenarioId !== undefined ? { scenarioId } : {}),
+      mode: runMode,
+    });
+    activeAssistantId.set(assistantId);
+    selectedMessageId.set(assistantId);
+    const controller = manager.beginStream(assistantId);
+    if (promptOverride === undefined) draft.set("");
+    const clearActive = (): void => {
+      if (activeAssistantId() === assistantId) activeAssistantId.set(null);
+    };
+    try {
+      if (runMode === "gateway") {
+        const history = manager.contextMessages(assistantId);
+        const messages = buildGatewayMessages({
+          history,
+          ...(scenario !== undefined ? { scenario } : {}),
+        });
+        const result = await streamAnswerFromGateway({
+          gatewayUrl: requestUrl,
+          model: selectedModel(),
+          messages,
+          ...(scenario?.fault !== undefined
+            ? { fault: scenario.fault as Record<string, unknown> }
+            : {}),
+          signal: controller.signal,
+          fetchImpl,
+          onFrame: (frame) => {
+            manager.ingestFrame(assistantId, frame);
+          },
+        });
+        if (controller.signal.aborted) {
+          manager.finishMessage(assistantId, "abort");
+        } else {
+          manager.finishMessage(
+            assistantId,
+            result.finishReason ?? (result.hadError ? "error" : "stop"),
+          );
+        }
+        // Clear the in-flight id before the background trace fetch so Send
+        // and Retry become available immediately.
+        clearActive();
+        const message = manager.messageById(assistantId);
+        const traceId =
+          result.metaId !== undefined && result.metaId.length > 0
+            ? result.metaId
+            : message?.traceId;
+        if (
+          traceId !== undefined &&
+          traceId.length > 0 &&
+          !controller.signal.aborted
+        ) {
+          startTraceFetch(assistantId, requestUrl, traceId);
+        }
+      } else {
+        const demoScenario =
+          scenario ?? scenarioById("chit-chat") ?? LAB_SCENARIOS[0];
+        const result = await streamDirectScenario({
+          text: demoScenario.demoResponse,
+          ...(demoScenario.demoReasoning !== undefined
+            ? { reasoning: demoScenario.demoReasoning }
+            : {}),
+          ...(demoScenario.fault?.abortAt !== undefined
+            ? { abortAt: demoScenario.fault.abortAt }
+            : {}),
+          signal: controller.signal,
+          onFrame: (frame) => {
+            manager.ingestFrame(assistantId, frame);
+          },
+        });
+        if (result.aborted || controller.signal.aborted) {
+          manager.finishMessage(assistantId, "abort");
+        } else {
+          manager.finishMessage(assistantId, result.finishReason);
+        }
+        clearActive();
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        manager.finishMessage(assistantId, "abort");
+      } else {
+        const message = errorMessage(error);
+        lastError.set(message);
+        manager.failMessage(assistantId, "E_LAB_STREAM", message);
+      }
+      clearActive();
+    } finally {
+      clearActive();
+    }
+  };
+
+  const stopActive = (): void => {
+    const id = activeAssistantId();
+    if (id !== null) manager.stopStream(id);
+  };
+
+  const retryLast = (): void => {
+    if (activeAssistantId() !== null) return;
+    const target = manager.retry(selectedMessageId() ?? undefined);
+    if (target === undefined) return;
+    if (target.scenarioId !== undefined) {
+      selectedScenarioId.set(target.scenarioId);
+    }
+    void sendPrompt(target.prompt);
+  };
+
+  const toggleReasoning = (id: string): void => {
+    reasoningExpanded.update((map) => ({
+      ...map,
+      [id]: map[id] !== true,
+    }));
+  };
+
+  const inspectMessage = (id: string): void => {
+    selectedMessageId.set(id);
+    debugOpen.set(true);
+  };
+
+  const themeLabel = (): string => {
+    return colorScheme() === "dark" ? "Theme: Dark" : "Theme: Light";
+  };
+
+  const toggleTheme = (): void => {
+    setColorScheme(colorScheme() === "dark" ? "light" : "dark");
+  };
+
+  return (
+    <View testID="lab-root" class="flex-1 bg-background">
+      <View
+        testID="lab-header"
+        class="w-full gap-2 border-b border-border bg-card px-4 py-2"
+      >
+        <View class="w-full flex-row flex-wrap items-center gap-2">
+          <LabButton
+            label="Scenarios"
+            accessibilityLabel="Toggle scenarios"
+            tone="secondary"
+            expanded={sidebarShown()}
+            onPress={toggleSidebar}
+          />
+          <Text class="text-base font-semibold text-foreground">
+            Intelligent UI Lab
+          </Text>
+          <View class="rounded-full bg-muted px-2 py-0.5">
+            <Text class="text-xs font-medium text-muted-foreground">
+              {`Protocol ${PROTOCOL_VERSION}`}
+            </Text>
+          </View>
+          <View class="flex-1" />
+          <LabButton
+            label="Gateway"
+            accessibilityLabel="Gateway mode"
+            tone={mode() === "gateway" ? "primary" : "secondary"}
+            selected={mode() === "gateway"}
+            onPress={() => mode.set("gateway")}
+          />
+          <LabButton
+            label="Direct"
+            accessibilityLabel="Direct mode"
+            tone={mode() === "direct" ? "primary" : "secondary"}
+            selected={mode() === "direct"}
+            onPress={() => mode.set("direct")}
+          />
+          <LabButton
+            label={themeLabel()}
+            accessibilityLabel="Toggle theme"
+            tone="secondary"
+            onPress={toggleTheme}
+          />
+          <LabButton
+            label="Debug"
+            accessibilityLabel="Debug drawer"
+            tone={debugOpen() ? "primary" : "secondary"}
+            selected={debugOpen()}
+            expanded={debugOpen()}
+            onPress={() => debugOpen.update((value) => !value)}
+          />
+        </View>
+        <View class="w-full flex-row flex-wrap items-end gap-2">
+          <View style={{ width: 240 }}>
+            <LabTextField
+              label="Gateway URL"
+              accessibilityLabel="Gateway URL"
+              value={gatewayUrl()}
+              placeholder={DEFAULT_GATEWAY_URL}
+              onChange={(value) => gatewayUrl.set(value)}
+            />
+          </View>
+          <View style={{ width: 260 }}>
+            <LabSelectField
+              label="Model"
+              accessibilityLabel="Model"
+              value={selectedModel()}
+              items={modelsItems()}
+              onChange={(value) => selectedModel.set(value)}
+            />
+          </View>
+          <LabButton
+            label="Refresh"
+            accessibilityLabel="Refresh models"
+            tone="secondary"
+            disabled={mode() !== "gateway" || modelsLoading()}
+            onPress={() => {
+              void loadModelsFor();
+            }}
+          />
+          <View class="gap-0.5">
+            <Text class="text-xs font-medium text-foreground">
+              {`Models: ${models().length}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">{modelsStatus()}</Text>
+          </View>
+        </View>
+      </View>
+
+      <View testID="lab-main" class="flex-1 w-full flex-row">
+        <If when={sidebarShown()}>
+          <View
+            testID="lab-sidebar"
+            class="w-60 shrink-0 border-r border-border bg-card"
+          >
+            <View class="w-full gap-0.5 border-b border-border px-3 py-2">
+              <Text class="text-sm font-semibold text-foreground">Scenarios</Text>
+              <Text class="text-xs text-muted-foreground">
+                Pick a golden prompt or failure preset
+              </Text>
+            </View>
+            <Scroll class="flex-1">
+              <View class="w-full gap-1 p-2">
+                <Each of={LAB_SCENARIOS} key={(scenario) => scenario.id}>
+                  {(scenario) => (
+                    <LabListButton
+                      label={scenario().title}
+                      detail={scenario().description}
+                      category={scenario().category}
+                      accessibilityLabel={`Scenario: ${scenario().title}`}
+                      selected={selectedScenarioId() === scenario().id}
+                      onPress={() => selectScenario(scenario())}
+                    />
+                  )}
+                </Each>
+              </View>
+            </Scroll>
+          </View>
+        </If>
+
+        <View testID="lab-center" class="flex-1 bg-background">
+          <List
+            each={manager.messages()}
+            keyExtractor={(message) => message.id}
+            estimatedItemSize={160}
+            initialScrollAtEnd
+            maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 80 }}
+            testID="conversation"
+            class="flex-1"
+            contentClass="gap-3 p-4"
+            empty={
+              <View class="w-full items-center justify-center gap-2 p-6">
+                <Text class="text-sm font-medium text-foreground">
+                  Start a conversation
+                </Text>
+                <Text class="text-xs text-muted-foreground">
+                  Choose a scenario on the left or type a prompt below, then press Send.
+                </Text>
+              </View>
+            }
+          >
+            {(message) => (
+              <ConversationRow
+                message={message}
+                manager={manager}
+                mode={mode}
+                tools={clientTools}
+                expandedReasoning={reasoningExpanded}
+                onToggleReasoning={toggleReasoning}
+                onInspect={inspectMessage}
+              />
+            )}
+          </List>
+
+          <View class="w-full gap-2 border-t border-border bg-card p-3">
+            <LabTextField
+              label="Prompt"
+              accessibilityLabel="Prompt"
+              value={draft()}
+              placeholder="Type a prompt or choose a scenario…"
+              multiline
+              onChange={(value) => draft.set(value)}
+            />
+            <View class="w-full flex-row flex-wrap items-center gap-2">
+              <LabButton
+                label="Send"
+                accessibilityLabel="Send"
+                tone="primary"
+                disabled={!canSend()}
+                onPress={() => {
+                  void sendPrompt();
+                }}
+              />
+              <LabButton
+                label="Stop"
+                accessibilityLabel="Stop"
+                tone="secondary"
+                disabled={!streaming()}
+                onPress={stopActive}
+              />
+              <LabButton
+                label="Retry"
+                accessibilityLabel="Retry"
+                tone="secondary"
+                disabled={!canRetry()}
+                onPress={retryLast}
+              />
+              <Text class="text-xs text-muted-foreground">
+                {streaming()
+                  ? "Streaming…"
+                  : mode() === "direct"
+                    ? "Direct demo mode"
+                    : "Gateway mode"}
+              </Text>
+            </View>
+            <If when={lastError() !== null}>
+              <Text class="text-xs text-destructive">{lastError() ?? ""}</Text>
+            </If>
+          </View>
+        </View>
+
+        <If when={debugOpen()}>
+          <View testID="lab-debug" class="w-80 shrink-0 border-l border-border bg-card">
+            <DebugDrawer
+              manager={manager}
+              selectedId={() => selectedMessageId()}
+              gatewayMode={() => mode() === "gateway"}
+            />
+          </View>
+        </If>
+      </View>
+    </View>
+  );
+}

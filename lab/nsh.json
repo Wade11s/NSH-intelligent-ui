@@ -12,7 +12,20 @@
     "network": {
       "hosts": [
         "127.0.0.1",
-        "localhost"
+        "localhost",
+        "api.open-meteo.com",
+        "geocoding-api.open-meteo.com",
+        "commons.wikimedia.org",
+        "upload.wikimedia.org",
+        "thumb.wikimedia.org",
+        "en.wikipedia.org",
+        "images.unsplash.com",
+        "images.pexels.com",
+        "i.imgur.com",
+        "live.staticflickr.com",
+        "pbs.twimg.com",
+        "lh3.googleusercontent.com",
+        "images.ctfassets.net"
       ]
     },
     "openUrl": {
