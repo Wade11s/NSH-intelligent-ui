@@ -43,7 +43,9 @@ import {
   type Diagnostic,
   E_COMPONENT_THREW,
   E_LOGIC_PARSE,
+  W_CANVAS_INVALID,
   W_INVALID_ACTION,
+  W_LOGIC_ERROR,
   W_PROP_TYPE,
   W_UNKNOWN_COMPONENT,
   W_URL_BLOCKED,
@@ -77,6 +79,7 @@ import {
 } from "../stream/stream-lexer";
 import type {
   AnswerSource,
+  CanvasRunner,
   HostComponentImpl,
   IntelligentAnswerProps,
   ToolFn,
@@ -102,8 +105,10 @@ interface AnswerRuntime {
   allowInlineExpressions: boolean;
   allowLogic: boolean;
   logic: LogicRuntime;
+  logicVersion: Accessor<number>;
   logicExprFunctions(): Record<string, ExprCallable>;
   logicActionFunctions(): Record<string, ActionFunction>;
+  runCanvasDraw: CanvasRunner;
   reportDiagnostic(diagnostic: Diagnostic): void;
   renderCustom(node: TextViewCustomNode, surfaceTone?: () => string): JSX.Element;
   extensions: MarkdownExtension[];
@@ -917,6 +922,14 @@ function AnswerNode(props: {
   setValue("state", runtime.store.stateApi);
   setValue("key", plan.key);
   setValue("id", plan.key);
+  // Answer-scoped runtime helpers for Canvas draw functions (SPEC §5.0).
+  // Set after model attrs so unlisted/malicious attrs can never override them.
+  setValue("logicVersion", runtime.logicVersion);
+  setValue("runCanvasDraw", runtime.runCanvasDraw);
+  setValue(
+    "reportDiagnostic",
+    (diagnostic: Diagnostic) => runtime.reportDiagnostic(diagnostic),
+  );
   if (props.surfaceTone !== undefined) setValue("surfaceTone", props.surfaceTone);
   if (plan.kind === "group") {
     const blocks = nodeBlocks(node);
@@ -1196,6 +1209,124 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     return logicActionCache;
   };
 
+  const runCanvasDraw: CanvasRunner = (name, args, options = {}) => {
+    const key = options.key;
+    const attr = options.attr ?? "draw";
+    const report = (diagnostic: Diagnostic): void => {
+      reportDiagnostic(diagnostic);
+    };
+    if (!allowLogic) {
+      const message = "Canvas draw functions are disabled (allowLogic=false)";
+      const detail = { component: "Canvas", reason: "logic-disabled" };
+      const diagnostic = createDiagnostic(W_CANVAS_INVALID, message, {
+        ...(key !== undefined ? { key } : {}),
+        attr,
+        detail,
+      });
+      report(diagnostic);
+      return {
+        ok: false,
+        commands: [],
+        diagnostics: [diagnostic],
+        error: { code: W_CANVAS_INVALID, message, detail },
+      };
+    }
+    const budget = {
+      ...(options.budget ?? {}),
+      ...(options.maxCanvasOps !== undefined
+        ? { maxCanvasOps: options.maxCanvasOps }
+        : {}),
+    };
+    const result = logic.invokeCanvas(name, args, {
+      state: store.stateApi,
+      ...(key !== undefined ? { key } : {}),
+      attr,
+      ...(Object.keys(budget).length > 0 ? { budget } : {}),
+    });
+    if (!result.ok) {
+      const primary = result.error;
+      if (primary !== undefined && primary.code === "W_UNKNOWN_ACTION") {
+        const message = `Canvas draw function "${name}" is not defined in a logic block`;
+        const detail = { component: "Canvas", function: name };
+        const diagnostic = createDiagnostic(W_CANVAS_INVALID, message, {
+          ...(key !== undefined ? { key } : {}),
+          attr,
+          detail,
+        });
+        report(diagnostic);
+        return {
+          ok: false,
+          commands: [],
+          diagnostics: [diagnostic],
+          error: { code: W_CANVAS_INVALID, message, detail },
+        };
+      }
+      const diagnostics = result.diagnostics.slice();
+      if (diagnostics.length === 0) {
+        const code = primary?.code ?? W_LOGIC_ERROR;
+        const message =
+          primary?.message ?? `Canvas draw function "${name}" failed`;
+        diagnostics.push(
+          createDiagnostic(code, message, {
+            ...(key !== undefined ? { key } : {}),
+            attr,
+            ...(primary?.detail !== undefined
+              ? { detail: primary.detail }
+              : {}),
+          }),
+        );
+      }
+      for (const diagnostic of diagnostics) report(diagnostic);
+      return {
+        ok: false,
+        commands: result.commands,
+        diagnostics,
+        ...(primary !== undefined
+          ? {
+              error: {
+                code: primary.code,
+                message: primary.message,
+                ...(primary.detail !== undefined
+                  ? { detail: primary.detail }
+                  : {}),
+              },
+            }
+          : {}),
+      };
+    }
+    const unknownHelper = result.diagnostics.find(
+      (diagnostic) => diagnostic.code === "W_UNKNOWN_ACTION",
+    );
+    if (unknownHelper !== undefined) {
+      const message = `Canvas draw function "${name}" calls an unknown function`;
+      const detail = {
+        component: "Canvas",
+        function: name,
+        ...(unknownHelper.detail !== undefined
+          ? { cause: unknownHelper.detail }
+          : {}),
+      };
+      const diagnostic = createDiagnostic(W_CANVAS_INVALID, message, {
+        ...(key !== undefined ? { key } : {}),
+        attr,
+        detail,
+      });
+      report(diagnostic);
+      return {
+        ok: false,
+        commands: [],
+        diagnostics: [diagnostic],
+        error: { code: W_CANVAS_INVALID, message, detail },
+      };
+    }
+    for (const diagnostic of result.diagnostics) report(diagnostic);
+    return {
+      ok: true,
+      commands: result.commands,
+      diagnostics: result.diagnostics,
+    };
+  };
+
   const lexer = new StreamLexer({
     ...(registry.size > 0 ? { registry } : {}),
     allowInlineExpressions: allowInline,
@@ -1311,8 +1442,10 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     allowInlineExpressions: allowInline,
     allowLogic,
     logic,
+    logicVersion,
     logicExprFunctions: getLogicExprFunctions,
     logicActionFunctions: getLogicActionFunctions,
+    runCanvasDraw,
     reportDiagnostic,
     renderCustom: (node, surfaceTone) =>
       dispatchCustomNode(node, runtime, surfaceTone),

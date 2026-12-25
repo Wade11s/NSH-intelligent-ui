@@ -5,8 +5,9 @@
 
 import type { JSX, ViewStyle } from "nsh";
 import type { ComponentSpec, ComponentRegistration } from "../protocol/component-spec";
-import type { Diagnostic } from "../protocol/diagnostics";
+import type { Diagnostic, DiagnosticCode } from "../protocol/diagnostics";
 import type { ActionEvent, ActionTool } from "../expr/action";
+import type { LogicBudgetOptions } from "../logic/budget";
 import type { AnswerStore } from "../store/answer-store";
 
 /** Host tool used by client `source`/`call` actions (SPEC §3.6). */
@@ -29,6 +30,39 @@ export type ComponentsInput = Record<
   string,
   HostComponentImpl | HostComponentRegistration | ComponentRegistration<any>
 >;
+
+/** Options for the answer-scoped Canvas draw runner runtime prop. */
+export interface CanvasRunnerOptions {
+  /** Node key used in diagnostics. */
+  key?: string;
+  /** Attribute used in diagnostics (default "draw"). */
+  attr?: string;
+  /** Optional per-call Canvas op budget override (hard-capped at 500). */
+  maxCanvasOps?: number;
+  /** Optional per-call logic budget override. */
+  budget?: LogicBudgetOptions;
+}
+
+/** Result of running one logic function in Canvas draw mode. */
+export interface CanvasRunnerResult {
+  ok: boolean;
+  /** Raw commands emitted by the interpreter (validated by the recorder). */
+  commands: readonly unknown[];
+  diagnostics: Diagnostic[];
+  error?: { code: DiagnosticCode; message: string; detail?: unknown };
+}
+
+/**
+ * Answer-scoped Canvas draw runner passed to host components as the
+ * `runCanvasDraw` runtime prop. Enforces `allowLogic`, invokes the answer's
+ * `LogicRuntime` in Canvas draw mode against the answer store, and reports
+ * diagnostics through the answer store's bounded collector.
+ */
+export type CanvasRunner = (
+  name: string,
+  args: readonly unknown[],
+  options?: CanvasRunnerOptions,
+) => CanvasRunnerResult;
 
 /** Reactive source: a string, a signal-like accessor, or a plain accessor. */
 export type AnswerSource = string | (() => string);
@@ -81,4 +115,10 @@ export interface AnswerComponentRuntimeProps {
   id: string;
   /** Container children rendered as a nested TextView sharing the dispatcher. */
   children?: JSX.Element;
+  /** Reactive accessor for the answer's logic table revision (Canvas redraw). */
+  logicVersion?: () => number;
+  /** Answer-scoped Canvas draw runner (Canvas draw mode, allowLogic-guarded). */
+  runCanvasDraw?: CanvasRunner;
+  /** Report a diagnostic through the answer store's bounded collector. */
+  reportDiagnostic?: (diagnostic: Diagnostic) => void;
 }
