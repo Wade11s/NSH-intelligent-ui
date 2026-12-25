@@ -24,9 +24,11 @@ import {
   TextView,
   type MarkdownExtension,
   type TextViewBlock,
+  type TextViewClasses,
   type TextViewCustomNode,
   type TextViewImage,
   type TextViewImageContext,
+  type TextViewInline,
   type TextViewLinkPressEvent,
 } from "nsh/base";
 
@@ -103,7 +105,7 @@ interface AnswerRuntime {
   logicExprFunctions(): Record<string, ExprCallable>;
   logicActionFunctions(): Record<string, ActionFunction>;
   reportDiagnostic(diagnostic: Diagnostic): void;
-  renderCustom(node: TextViewCustomNode): JSX.Element;
+  renderCustom(node: TextViewCustomNode, surfaceTone?: () => string): JSX.Element;
   extensions: MarkdownExtension[];
   onLinkPress(event: TextViewLinkPressEvent): void;
   renderImage(image: TextViewImage, context: TextViewImageContext): JSX.Element;
@@ -331,24 +333,56 @@ function BlockedImagePlaceholder(props: {
   );
 }
 
+type ClassInput<T> = T | (() => T);
+
+function resolveClassInput<T>(input: ClassInput<T> | undefined): T | undefined {
+  return typeof input === "function" ? (input as () => T)() : input;
+}
+
 function NestedDocument(props: {
   blocks: TextViewBlock[];
   runtime: AnswerRuntime;
+  classes?: ClassInput<TextViewClasses>;
+  rootClass?: ClassInput<string>;
+  testID?: string;
+  surfaceTone?: () => string;
 }) {
+  const rootClass = (): string | undefined =>
+    resolveClassInput(props.rootClass);
+  const classes = (): TextViewClasses | undefined =>
+    resolveClassInput(props.classes);
   return (
     <TextView
       document={{ blocks: props.blocks }}
+      testID={props.testID}
+      class={rootClass()}
+      classes={classes()}
       options={{ mdx: true, streaming: props.runtime.isStreaming() }}
       extensions={props.runtime.extensions}
       links="report"
       onLinkPress={(event) => props.runtime.onLinkPress(event)}
-      renderCustom={(node) => props.runtime.renderCustom(node)}
+      renderCustom={(node) =>
+        props.runtime.renderCustom(node, props.surfaceTone)
+      }
       renderImage={(image, context) => props.runtime.renderImage(image, context)}
       streamingCaret={
         props.runtime.isStreaming() ? <StreamingCaret /> : undefined
       }
     />
   );
+}
+
+/**
+ * Inline content of a custom node: an inline element carries `content`, while
+ * a single-paragraph block element carries the paragraph in `children`.
+ */
+function nodeInline(node: TextViewCustomNode): TextViewInline[] | undefined {
+  if (Array.isArray(node.content)) return node.content;
+  if (Array.isArray(node.children) && node.children.length === 1) {
+    const only = node.children[0];
+    if (only.type === "paragraph") return only.content;
+  }
+  return undefined;
 }
 
 function nodeBlocks(node: TextViewCustomNode): TextViewBlock[] {
@@ -370,7 +404,16 @@ function nodeBlocks(node: TextViewCustomNode): TextViewBlock[] {
 // Inline expression + chart/logic custom nodes
 // ---------------------------------------------------------------------------
 
-function ExpressionView(props: { text: string; runtime: AnswerRuntime }) {
+function ExpressionView(props: {
+  text: string;
+  runtime: AnswerRuntime;
+  surfaceTone?: () => string;
+}) {
+  const toneClass = (): string => {
+    const inherited =
+      props.surfaceTone !== undefined ? props.surfaceTone() : "";
+    return inherited.length > 0 ? inherited : "text-foreground";
+  };
   const result = computed(() => {
     const scope = props.runtime.store.scope({
       functions: props.runtime.logicExprFunctions(),
@@ -394,7 +437,7 @@ function ExpressionView(props: { text: string; runtime: AnswerRuntime }) {
     return props.text.length > 0 ? `{${props.text}}` : "";
   };
 
-  return <Text class="text-foreground">{display()}</Text>;
+  return <Text class={toneClass()}>{display()}</Text>;
 }
 
 interface ParsedChart {
@@ -575,6 +618,7 @@ function AnswerNode(props: {
   plan: NodePlan;
   node: TextViewCustomNode;
   runtime: AnswerRuntime;
+  surfaceTone?: () => string;
 }) {
   const plan = props.plan;
   const node = props.node;
@@ -606,7 +650,13 @@ function AnswerNode(props: {
     });
     const blocks = nodeBlocks(node);
     if (blocks.length > 0) {
-      return <NestedDocument blocks={blocks} runtime={runtime} />;
+      return (
+        <NestedDocument
+          blocks={blocks}
+          runtime={runtime}
+          surfaceTone={props.surfaceTone}
+        />
+      );
     }
     const text = node.text ?? "";
     if (text.length > 0) {
@@ -867,11 +917,53 @@ function AnswerNode(props: {
   setValue("state", runtime.store.stateApi);
   setValue("key", plan.key);
   setValue("id", plan.key);
+  if (props.surfaceTone !== undefined) setValue("surfaceTone", props.surfaceTone);
   if (plan.kind === "group") {
+    const blocks = nodeBlocks(node);
     setValue(
       "children",
-      <NestedDocument blocks={nodeBlocks(node)} runtime={runtime} />,
+      <NestedDocument blocks={blocks} runtime={runtime} />,
     );
+    // Runtime helpers for container implementations (SPEC §5.0): primitives
+    // lay out top-level child blocks as flex items and style inline content
+    // while sharing this answer's TextView renderer (custom nodes, links,
+    // images, streaming). Model props never reach these names because the
+    // spec allowlist drops unlisted attributes first.
+    const renderBlocks = (
+      childBlocks: TextViewBlock[],
+      options?: {
+        classes?: ClassInput<TextViewClasses>;
+        rootClass?: ClassInput<string>;
+        testID?: string;
+        surfaceTone?: () => string;
+      },
+    ): JSX.Element => (
+      <NestedDocument
+        blocks={childBlocks}
+        runtime={runtime}
+        classes={options?.classes}
+        rootClass={options?.rootClass}
+        testID={options?.testID}
+        surfaceTone={options?.surfaceTone}
+      />
+    );
+    const renderBlock = (
+      block: TextViewBlock,
+      options?: {
+        classes?: ClassInput<TextViewClasses>;
+        rootClass?: ClassInput<string>;
+        testID?: string;
+        surfaceTone?: () => string;
+      },
+    ): JSX.Element =>
+      block.type === "custom"
+        ? runtime.renderCustom(block, options?.surfaceTone)
+        : renderBlocks([block], options);
+    setValue("blocks", blocks);
+    setValue("renderBlocks", renderBlocks);
+    setValue("renderBlock", renderBlock);
+    const inline = nodeInline(node);
+    if (inline !== undefined) setValue("inline", inline);
   }
 
   return (
@@ -893,9 +985,16 @@ function AnswerNode(props: {
 function dispatchCustomNode(
   node: TextViewCustomNode,
   runtime: AnswerRuntime,
+  surfaceTone?: () => string,
 ): JSX.Element {
   if (node.name === "expression") {
-    return <ExpressionView text={node.text ?? ""} runtime={runtime} />;
+    return (
+      <ExpressionView
+        text={node.text ?? ""}
+        runtime={runtime}
+        surfaceTone={surfaceTone}
+      />
+    );
   }
   if (node.name === "chart") {
     return <ChartBlock text={node.text ?? ""} runtime={runtime} />;
@@ -931,7 +1030,12 @@ function dispatchCustomNode(
           />
         )}
       >
-        <AnswerNode plan={plan} node={node} runtime={runtime} />
+        <AnswerNode
+          plan={plan}
+          node={node}
+          runtime={runtime}
+          surfaceTone={surfaceTone}
+        />
       </ErrorBoundary>
     );
   }
@@ -1210,7 +1314,8 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     logicExprFunctions: getLogicExprFunctions,
     logicActionFunctions: getLogicActionFunctions,
     reportDiagnostic,
-    renderCustom: (node) => dispatchCustomNode(node, runtime),
+    renderCustom: (node, surfaceTone) =>
+      dispatchCustomNode(node, runtime, surfaceTone),
     extensions,
     onLinkPress: handleLinkPress,
     renderImage: (image, _context) => {
