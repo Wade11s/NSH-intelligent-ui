@@ -27,3 +27,40 @@ export {
   type PromptToolsInput,
   type SystemPromptOptions,
 } from "./prompt/index";
+
+// Low-level Canvas primitive (SPEC §5.0): safe token-only drawing surface.
+export {
+  CanvasImpl,
+  createCanvasImpl,
+  type CanvasDrawHooks,
+  type CanvasFrame,
+} from "./ui/canvas";
+export { canvasComponent, canvasSpec } from "./ui/specs-canvas";
+export {
+  CANVAS_COLOR_TOKENS,
+  CanvasRecorder,
+  createCanvasRecorder,
+  executeCanvasCommands,
+  isCanvasColorToken,
+  normalizeCanvasCommands,
+  resolveCanvasColor,
+  runCanvasDraw,
+  runCanvasDrawWithRunner,
+  validateCanvasCommand,
+  type CanvasCircleCommand,
+  type CanvasClearCommand,
+  type CanvasCommandError,
+  type CanvasCommandValidation,
+  type CanvasDrawCommand,
+  type CanvasDrawSize,
+  type CanvasLineCommand,
+  type CanvasPathCommand,
+  type CanvasRectCommand,
+  type CanvasRecorderOptions,
+  type CanvasRecorderResult,
+  type CanvasTextCommand,
+  type CanvasTextSize,
+  type CanvasTextWeight,
+  type RunCanvasDrawOptions,
+  type RunCanvasDrawWithRunnerOptions,
+} from "./ui/canvas-recorder";

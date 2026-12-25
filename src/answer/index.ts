@@ -3,6 +3,9 @@ export { IntelligentAnswer } from "./answer";
 export type {
   AnswerComponentRuntimeProps,
   AnswerSource,
+  CanvasRunner,
+  CanvasRunnerOptions,
+  CanvasRunnerResult,
   ComponentsInput,
   HostComponentImpl,
   HostComponentRegistration,
