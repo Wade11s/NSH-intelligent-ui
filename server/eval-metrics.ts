@@ -2456,7 +2456,7 @@ export function renderEvalReportMarkdown(results: EvalResultsFile): string {
   out.push("### Model availability & substitutions (local Magpie)");
   out.push("");
   out.push(
-    "- The local Magpie instance has **no Gemini model available**, so the planned Gemini slot was substituted with the **Grok family** (`grok/grok-4.7@500k`) to keep **five distinct model families**.",
+    "- Model selection: unless `--models` is supplied explicitly, the eval harness resolves model IDs from `MAGPIE_MODELS` (or the single `MAGPIE_MODEL` fallback), and records the resolved IDs in `config.models` and this report.",
   );
   if (Array.isArray(meta.modelNotes) && meta.modelNotes.length > 0) {
     for (const note of meta.modelNotes) {
@@ -2506,7 +2506,7 @@ export function renderEvalReportMarkdown(results: EvalResultsFile): string {
     "- **Tokens:** from the final SSE `usage` chunk (`prompt_tokens`, `completion_tokens`). If usage is absent, completion tokens fall back to `ceil(utf8Bytes/4)` and the run is flagged `estimated: true`.",
   );
   out.push(
-    "- **Reasoning budget parameter:** providers were called with a per-model `reasoning_effort` hint (`low`, or `none` for DeepSeek) in addition to `max_tokens`/temperature. This was added after pilot runs showed reasoning-only responses (`finish_reason=length`, empty content) when the default reasoning budget consumed all 3500 tokens on complex prompts. The exact value per model is in the Models table.",
+    "- **Reasoning budget parameter:** providers were called with the per-model `reasoning_effort` hint shown in the Models table, in addition to `max_tokens`/temperature. The exact value per model is in the Models table and raw JSON (`config.models` and each run's `reasoningEffort`).",
   );
   out.push(
     "- **Simulated TTI (arm B):** content deltas are fed incrementally through the shared `StreamLexer` in streaming mode; TTI is the timestamp of the first delta after which a complete interactive component plan exists (`Slider`, `Input`, `Button`, `Select`, `Switch`, `Checkbox`, or `Canvas`; kind leaf/group, built-in spec, block position).",
@@ -3138,7 +3138,7 @@ export function renderEvalReportMarkdown(results: EvalResultsFile): string {
             const fam = summary.families[family];
             if (fam === undefined) return family;
             const failed = fam.statusCounts.error + fam.statusCounts.empty + fam.statusCounts.timeout;
-            return `${family} (${failed}/${fam.runs} requests failed at the provider; rates cover completed runs only; arm B completed ${fam.armB.ok}/48, arm A ${fam.armA.ok}/48)`;
+            return `${family} (${failed}/${fam.runs} requests failed at the provider; rates cover completed runs only; arm B completed ${fam.armB.ok}/${meta.config.promptCount}, arm A ${fam.armA.ok}/${meta.config.promptCount})`;
           })
           .join("; ")}. Per-family rates for partially covered families are therefore not directly comparable to fully covered families.`,
       );
@@ -3151,9 +3151,6 @@ export function renderEvalReportMarkdown(results: EvalResultsFile): string {
   out.push(
     "- **Local loopback Magpie:** all calls went directly to the local Magpie runtime (loopback base URL above). Latency numbers reflect local machine and provider response shape, not a hosted deployment.",
   );
-  out.push(
-    "- **No Gemini / five families via Grok:** the local Magpie instance has no Gemini model, so Grok was substituted for the fifth family. Model-specific substitutions and the Mistral provider's temperature constraint are listed in §1.",
-  );
   const partialModelSummaries = models
     .map((model) => ({ model, summary: modelSummary(summary, model.id) }))
     .filter((entry) => {
@@ -3161,22 +3158,23 @@ export function renderEvalReportMarkdown(results: EvalResultsFile): string {
       return ms !== undefined && ms.statusCounts.error + ms.statusCounts.empty + ms.statusCounts.timeout > 0;
     });
   if (partialModelSummaries.length > 0) {
+    const failureDetails = partialModelSummaries
+      .map((entry) => {
+        const ms = entry.summary;
+        if (ms === undefined) return entry.model.id;
+        const failed = ms.statusCounts.error + ms.statusCounts.empty + ms.statusCounts.timeout;
+        return `\`${entry.model.id}\` completed ${ms.runs - failed}/${ms.runs} runs (${failed} provider failures; ${ms.armB.ok}/${meta.config.promptCount} arm B, ${ms.armA.ok}/${meta.config.promptCount} arm A completed)`;
+      })
+      .join("; ");
     out.push(
-      `- **Partial provider coverage (errors after retries):** ${partialModelSummaries
-        .map((entry) => {
-          const ms = entry.summary;
-          if (ms === undefined) return entry.model.id;
-          const failed = ms.statusCounts.error + ms.statusCounts.empty + ms.statusCounts.timeout;
-          return `\`${entry.model.id}\` completed ${ms.runs - failed}/${ms.runs} runs (${failed} provider failures; ${ms.armB.ok}/48 arm B, ${ms.armA.ok}/48 arm A completed)`;
-        })
-        .join("; ")}. Grok/xAI safety-filter refusals and account cooldowns were returned as Magpie HTTP 400 errors; retries of the identical request payloads replayed the cached provider error, so no answer content exists for those cells and they are excluded from arm B validity/safety denominators.`,
+      `- **Partial provider coverage (errors after retries):** ${failureDetails}. Failed runs have no answer content and are excluded from arm B validity/safety denominators; provider-side failures are reported as errors, not as model answers.`,
     );
   }
   out.push(
-    "- **Single sample per (model, prompt, arm):** 48 prompts x 5 models x 2 arms; per-cell n=1, so per-prompt conclusions are illustrative and family medians/means are the meaningful aggregates.",
+    `- **Single sample per (model, prompt, arm):** ${meta.config.promptCount} prompts x ${models.length} models x ${meta.config.arms.length} arms; per-cell n=1, so per-prompt conclusions are illustrative and family medians/means are the meaningful aggregates.`,
   );
   out.push(
-    "- **Provider reasoning effort:** per-model `reasoning_effort` hints were sent to avoid reasoning-token starvation at the 3500 `max_tokens` budget (pilot v1/v2 evidence in §8). Results therefore reflect the provider at that reasoning level, not at its unrestricted default; this is documented in the model table and raw JSON (`config.models` and each run's `reasoningEffort`).",
+    "- **Provider reasoning effort:** per-model `reasoning_effort` hints were sent as recorded in the Models table. Results therefore reflect each provider at that reasoning level, not necessarily at its unrestricted default; this is documented in the model table and raw JSON (`config.models` and each run's `reasoningEffort`).",
   );
   out.push(
     "- **Simulated TTI is a stream-trace proxy:** arm B uses the real shared StreamLexer in streaming mode; arm A uses the documented text-boundary heuristic over raw stream text. Neither is a measured browser first-interaction timestamp, and arm A was not rendered/executed.",

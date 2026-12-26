@@ -1024,7 +1024,7 @@ describe("metric aggregation (buildEvalSummary)", () => {
     expect(first).toContain("# Multi-Model Evaluation Report");
     expect(first).toContain("Model availability & substitutions");
     expect(first).toContain("Gemini");
-    expect(first).toContain("Grok");
+    expect(first).toContain("grok/grok");
     expect(first).toContain("Metric definitions");
     expect(first).toContain("Simulated TTI (arm B)");
     expect(first).toContain("Adversarial suite");
@@ -1300,6 +1300,31 @@ describe("CLI parsing & prompt selection", () => {
     expect(opts.reportOnly).toBe(false);
     expect(opts.resume).toBe(false);
     expect(selectPrompts(opts)).toHaveLength(48);
+  });
+
+  test("uses the configured Magpie model pool before the fallback set", () => {
+    const opts = parseEvalCliArgs(
+      [],
+      {
+        MAGPIE_BASE_URL: "http://127.0.0.1:3425/v1",
+        MAGPIE_MODELS: "zhipu/glm-5.4, workbuddy-ai/deepseek-v4.1-flash-sg, zhipu/glm-5.4",
+      },
+    );
+    expect(opts.models.map((model) => model.id)).toEqual([
+      "zhipu/glm-5.4",
+      "workbuddy-ai/deepseek-v4.1-flash-sg",
+    ]);
+    expect(opts.models.map((model) => model.family)).toEqual(["glm", "deepseek"]);
+  });
+
+  test("falls back to the primary Magpie model when the pool is empty", () => {
+    const opts = parseEvalCliArgs(
+      [],
+      { MAGPIE_MODELS: " , ", MAGPIE_MODEL: "mistral-vibe/mistral-5-flash" },
+    );
+    expect(opts.models.map((model) => model.id)).toEqual([
+      "mistral-vibe/mistral-5-flash",
+    ]);
   });
 
   test("parses overrides, suites, prompt ids and model resolution", () => {
