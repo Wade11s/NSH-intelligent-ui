@@ -477,10 +477,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     try {
       if (runMode === "gateway") {
         const history = manager.contextMessages(assistantId);
-        const messages = buildGatewayMessages({
-          history,
-          ...(scenario !== undefined ? { scenario } : {}),
-        });
+        const messages = buildGatewayMessages({ history });
         const result = await streamAnswerFromGateway({
           gatewayUrl: requestUrl,
           model: selectedModel(),

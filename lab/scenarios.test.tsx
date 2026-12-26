@@ -6,7 +6,7 @@ import {
   type Diagnostic,
 } from "nsh-intelligent-ui";
 import { labComponentSpecs } from "./app/specs";
-import { scenarioById } from "./app/scenarios";
+import { LAB_SCENARIOS, scenarioById } from "./app/scenarios";
 import { labSystemPrompt } from "./app/prompt";
 import {
   SCENARIO_TRACE_DATA,
@@ -362,42 +362,58 @@ test("L1 curated scenario traces pass checkAnswer with clean server stats and ea
   expect(primitive.doneMs).toBe(8352);
 });
 
-test("L1 scenario prompts and system prompt guide early tags, tools and logic", () => {
+test("L1 scenario prompts are natural user requests and the shared system prompt guides components", () => {
+  for (const scenario of LAB_SCENARIOS) {
+    expect(scenario.prompt.length).toBeGreaterThan(10);
+    // User prompts state the need only; they never teach component syntax,
+    // props, placement or response structure.
+    expect(scenario.prompt).not.toMatch(/<\/?[A-Z][A-Za-z0-9]*/);
+    expect(scenario.prompt).not.toContain("IMMEDIATELY");
+    expect(scenario.prompt).not.toContain("source=");
+    expect(scenario.prompt).not.toContain("bind=");
+    expect(scenario.prompt).not.toContain("args={");
+    expect(scenario.prompt).not.toContain("onPress");
+    expect(scenario.prompt).not.toContain("```");
+    expect(scenario.prompt).not.toContain("plain Markdown");
+    expect(scenario.prompt).not.toContain("no tags");
+    expect("systemHint" in scenario).toBe(false);
+  }
+
   const weather = scenarioById("weather-compare")!;
-  expect(weather.prompt).toContain('source="weather.forecast"');
-  expect(weather.prompt).toContain("columns={2}");
-  expect(weather.prompt).toContain("IMMEDIATELY");
-  expect(weather.prompt).toContain("8–10 detailed sentences");
+  expect(weather.prompt).toContain("weather");
+  expect(weather.prompt).toContain("Seattle");
+  expect(weather.prompt).toContain("Portland");
 
   const bagel = scenarioById("bagel-scaling")!;
   expect(bagel.prompt).toContain("bagel recipe");
-  expect(bagel.prompt).toContain('bind="bagels"');
-  expect(bagel.prompt).toContain("initial={3}");
+  expect(bagel.prompt).toContain("60 g flour");
+  expect(bagel.prompt).toContain("36 g water");
 
   const pace = scenarioById("pace-5k")!;
-  expect(pace.prompt).toContain('source="pace.history"');
-  expect(pace.prompt).toContain("Do NOT pass a data prop");
+  expect(pace.prompt).toContain("last eight 5K paces");
 
   const diff = scenarioById("draft-diff")!;
-  expect(diff.prompt).toContain("\\n");
-  expect(diff.prompt).toContain('mode="unified"');
+  expect(diff.prompt).toContain("We will ship the beta on Friday");
+  expect(diff.prompt).toContain("We will publish a summary every week.");
 
   const quiz = scenarioById("quiz-form")!;
-  expect(quiz.prompt).toContain("submitQuiz");
-  expect(quiz.prompt).toContain("set");
+  expect(quiz.prompt).toContain("quiz form");
+  expect(quiz.prompt).toContain("Math or Science");
 
   const chat = scenarioById("chit-chat")!;
-  expect(chat.prompt).toContain("plain Markdown");
-  expect(chat.prompt).toContain("no tags");
+  expect(chat.prompt).toContain("chat");
 
   const primitive = scenarioById("custom-primitive")!;
-  expect(primitive.prompt).toContain("drawSunset");
-  expect(primitive.prompt).toContain("advanceSunset");
-  expect(primitive.prompt).toContain('label="Sunset simulator"');
+  expect(primitive.prompt).toContain("sunset simulator");
 
   const system = labSystemPrompt();
+  expect(system).toContain("### WeatherCard");
+  expect(system).toContain("`weather.forecast`");
   expect(system).toContain("`pace.history`");
   expect(system).toContain("Chart-ready rows");
+  expect(system).toContain("Host rendering guidance:");
+  expect(system).toContain("source-bound Stat/Card");
+  expect(system).not.toContain("Scenario guidance:");
 });
 
 // ---------------------------------------------------------------------------

@@ -60,6 +60,15 @@ cd lab && nsh test lab-host.test.tsx --filter "captures light/dark screenshots" 
 The header toggles `Gateway` and `Direct` per message (the mode at Send time is
 used for that answer).
 
+Scenario prompts are **natural user requests** (for example "What's the
+weather like in Seattle and Portland right now?" or "Find me an image of the
+Eiffel Tower and tell me about it.") — they never teach component tags, props
+or placement. Component choice is driven by the shared host system prompt
+built from the registered `ComponentSpec`s and tool metadata
+(`lab/app/prompt.ts`, one general host rendering guidance block); no
+per-scenario syntax guidance is appended. Direct mode still streams each
+scenario's deterministic `demoResponse`.
+
 ### Gateway mode
 
 `streamAnswerFromGateway` (`lab/app/transport.ts`) posts to
