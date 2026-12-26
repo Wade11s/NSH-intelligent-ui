@@ -14,15 +14,8 @@ export const LAB_SCENARIOS: readonly LabScenario[] = Object.freeze([
     category: "core",
     description:
       "Row + two Cards + Stat bound to the weather.forecast host source.",
-    prompt: [
-      "Compare the current weather in Seattle and Portland side by side.",
-      "Start with a one-line heading, then IMMEDIATELY emit a Row with columns={2} and two Cards, each containing a Stat bound to source=\"weather.forecast\" with unique ids (seattle-temp for Seattle, portland-temp for Portland), args={{ city: \"Seattle\" }} / args={{ city: \"Portland\" }}, unit=\"°C\" and a short hint.",
-      "Do not set value on the Stat: the weather.forecast data slot provides data.value and data.temperatureC (plus windKmh, humidity, weatherCode, highC, lowC, temperatureF).",
-      "Use one Row with two Cards side by side (not two stacked duplicate blocks).",
-      "After the tags, write 8–10 detailed sentences comparing the two cities (temperature, wind, humidity, daily high/low and practical advice) so the weather tool has time to return its patches before the answer finishes.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 two-city weather comparison scenario. Put a one-line heading first, then IMMEDIATELY emit Row columns={2} with two Cards and source-bound Stat nodes using unique ids (seattle-temp, portland-temp), args={{ city: \"Seattle\" }} / args={{ city: \"Portland\" }}, and unit=\"°C\"; omit the Stat value prop so the data slot supplies data.value/data.temperatureC. After the tags write 8–10 detailed sentences of comparison so weather.forecast patches land before answer.done.",
+    prompt:
+      "What's the weather like in Seattle and Portland right now? Please compare the current conditions — temperature, wind, humidity and today's high/low.",
     demoReasoning:
       "The request compares two cities, so a Row with two Cards is clearer than duplicate blocks. I will bind each Stat to weather.sample so data arrives into the node slots.",
     demoResponse: `Here is the current comparison for **Seattle** and **Portland**.
@@ -44,14 +37,8 @@ Both cities are shown side by side; the cards fill in as the tool results arrive
     category: "core",
     description:
       "Logic block + bind Slider + inline expressions scaling 3 to 7 bagels.",
-    prompt: [
-      "Scale a bagel recipe that uses 60 g flour and 36 g water per bagel.",
-      "Start with one short sentence, then IMMEDIATELY place a logic block with flourGrams(bagels) returning bagels * 60 and waterGrams(bagels) returning bagels * 36, followed by a Slider with bind=\"bagels\" initial={3} min={1} max={12} step={1} label=\"Bagels\".",
-      "Then emit inline expression Text lines showing the current flour and water amounts from state.bagels (for example {flourGrams(state.bagels)} g and {waterGrams(state.bagels)} g).",
-      "Put the logic block before the controls. After the controls, write 6–8 sentences explaining how the recipe scales from 3 to 7 bagels so the stream stays open long enough to adjust the slider mid-stream.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 bagel recipe scaling scenario. Put the logic fence before the Slider and bind the slider with bind=\"bagels\" initial={3} min={1} max={12} label=\"Bagels\". Show flour and water via inline expressions reading state.bagels, then add 6–8 sentences after the controls.",
+    prompt:
+      "I'm scaling a bagel recipe that uses 60 g flour and 36 g water per bagel. Let me adjust the batch from 3 to 7 bagels and see the flour and water amounts update.",
     demoReasoning:
       "A single bound slider drives both ingredient lines. The logic functions stay read-only and the inline expressions read state.bagels.",
     demoResponse: `Scale the bagel recipe with the slider. The base is 60 g flour and 36 g water per bagel.
@@ -76,14 +63,7 @@ function waterGrams(bagels) {
     title: "Last eight 5K paces",
     category: "core",
     description: "Chart line preset over eight 5K pace samples.",
-    prompt: [
-      "Show my last eight 5K paces as a trend using the host pace.history tool.",
-      "Start with one short sentence, then IMMEDIATELY emit <Chart id=\"pace\" type=\"line\" source=\"pace.history\" args={{}} title=\"Last eight 5K paces\" xLabel=\"Run\" yLabel=\"Pace (min/km)\" emptyText=\"No run data yet.\" /> on its own line.",
-      "Do NOT pass a data prop: the pace.history tool returns Chart-ready rows under data (label + numeric pace in min/km) plus averagePace and fastestPace summary fields.",
-      "After the chart tag, write 6–8 sentences interpreting the downward pace trend (lower pace is faster) so the tool patch arrives before the answer finishes.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 last-eight-5K-paces scenario. Emit a line Chart with id=\"pace\", source=\"pace.history\", args={{}}, title, xLabel, yLabel and emptyText, with NO data prop; the tool patch supplies the rows. Put the Chart tag right after a one-line intro, then 6–8 sentences.",
+    prompt: "How have my last eight 5K paces been trending? Show me the trend.",
     demoReasoning:
       "A line chart makes the downward trend obvious. The data is explicit, so no source override is needed.",
     demoResponse: `Your last eight 5K runs are trending faster.
@@ -98,14 +78,17 @@ The line moves down as your pace improves.`,
     category: "core",
     description: "Unified Diff between two draft sentences.",
     prompt: [
-      "Show what changed between two drafts of a launch announcement.",
-      "Before draft (2 lines): \"We will ship the beta on Friday and gather feedback.\\nThe rollout stays limited to the core team.\"",
-      "After draft (3 lines): \"We will ship the beta on Thursday, then gather feedback from design partners.\\nThe rollout stays limited to the core team.\\nWe will publish a summary every week.\"",
-      "Start with one short sentence, then IMMEDIATELY emit <Diff id=\"draft-diff\" mode=\"unified\" before={\"We will ship the beta on Friday and gather feedback.\\nThe rollout stays limited to the core team.\"} after={\"We will ship the beta on Thursday, then gather feedback from design partners.\\nThe rollout stays limited to the core team.\\nWe will publish a summary every week.\"} /> on its own line.",
-      "Pass before and after as expression string literals in braces with \\n escape sequences for line breaks (not raw newlines inside the tag). After the Diff tag, write 4–6 sentences summarizing the date change, the expanded audience and the new weekly summary.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 draft diff scenario. Emit Diff with id=\"draft-diff\", mode=\"unified\", and before/after expression string literals using \\n escapes for the exact two-line and three-line drafts given in the user prompt. Then add 4–6 sentences of summary.",
+      "What changed between these two drafts of a launch announcement?",
+      "",
+      "Before:",
+      "We will ship the beta on Friday and gather feedback.",
+      "The rollout stays limited to the core team.",
+      "",
+      "After:",
+      "We will ship the beta on Thursday, then gather feedback from design partners.",
+      "The rollout stays limited to the core team.",
+      "We will publish a summary every week.",
+    ].join("\n"),
     demoReasoning:
       "The two drafts differ in two places; a unified Diff shows both edits compactly.",
     demoResponse: `Here is what changed between the two drafts.
@@ -120,14 +103,8 @@ The unified diff highlights the date change and the expanded audience.`,
     category: "form",
     description:
       "Select, Input, Checkbox and Button bound to state with a logic submit action.",
-    prompt: [
-      "Create a short quiz form.",
-      "Start with one short sentence, then a logic block with a submitQuiz function that sets submitted=true (for example set(\"submitted\", true)), then a Select bound to topic with Math and Science options, an Input bound to name labeled \"Your name\", a Checkbox bound to agree labeled \"I agree to the quiz rules\", and a Button labeled \"Submit\" with onPress={() => submitQuiz()}.",
-      "Put the logic block BEFORE the controls, and show whether the form was submitted with an inline expression Text line.",
-      "After the form, add 4–6 sentences explaining the quiz rules so the stream stays open.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 quiz/choice form scenario. Use bound controls and a logic function called from onPress, placed before the controls. Show confirmation with an inline expression reading state.submitted.",
+    prompt:
+      "Make a short quiz form for me: let me pick a Math or Science topic, enter my name, agree to the quiz rules, and submit it.",
     demoReasoning:
       "The controls share answer-scoped state. A logic function handles submission so the action stays bounded.",
     demoResponse: `Answer the quick quiz question below.
@@ -154,10 +131,7 @@ function submitQuiz() {
     category: "conversation",
     description:
       "Conversation stays plain Markdown with zero component tags or diagnostics.",
-    prompt:
-      "Let's just chat for a moment — no interface components, no tags, no code fences and no visual widgets. Reply in plain Markdown prose only (2–3 short paragraphs): ask me how my day is going and offer a few ways you could help.",
-    systemHint:
-      "This is plain chit-chat: respond with Markdown prose only, no angle-bracket component tags, no code fences, no charts and no UI widgets.",
+    prompt: "Hey, how's your day going? Let's just chat for a bit.",
     demoReasoning:
       "No comparison, form, diagram or data visualization is needed, so plain Markdown is the right output.",
     demoResponse: `Hello! I'm happy to help. What would you like to work on today? I can explain a topic, compare options, sketch a quick chart, or just chat.`,
@@ -168,14 +142,8 @@ function submitQuiz() {
     category: "core",
     description:
       "Image source component right after a heading with prose after it for early-trigger lead time.",
-    prompt: [
-      "Find an image of the Eiffel Tower for me.",
-      "Start with a one-line heading, then IMMEDIATELY emit <Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" /> on its own line with NO paragraph before it.",
-      "The args must be the simple query string (query, not q or a complex object) and the id must be explicit.",
-      "After the tag, write 12–14 detailed sentences (roughly 200+ words) about the Eiffel Tower, covering its history, construction, engineering, visitors, and cultural significance, so the image search tool has time to return its patch before the answer finishes.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 image search early-trigger scenario. Put a one-line heading first, then IMMEDIATELY emit <Image id=\"eiffel\" source=\"image.search\" args={{ query: \"Eiffel Tower\" }} alt=\"Eiffel Tower\" aspect={16 / 9} fit=\"cover\" /> on its own line with NO paragraph before it. Use args={{ query: \"...\" }} (a simple query string, not q or a nested object) and an explicit id. After the tag, write 12–14 detailed sentences (roughly 200+ words) about the subject, covering its history, construction, engineering, visitors, and cultural significance, so the image search tool has time to return its patch before answer.done.",
+    prompt:
+      "Find me an image of the Eiffel Tower and tell me its history in detail — how it was built, what it was for, and why it matters today.",
     demoReasoning:
       "The image tag closes immediately after the heading, which lets the host source scheduler resolve it while several sentences of prose continue.",
     demoResponse: `# Eiffel Tower
@@ -190,14 +158,8 @@ The Eiffel Tower is a wrought-iron lattice tower on the Champ de Mars in Paris, 
     category: "core",
     description:
       "Box/Text/Canvas + logic block drawing a sunset with token colors and state.",
-    prompt: [
-      "Build a sunset simulator with the low-level primitives.",
-      "Start with one short sentence, then IMMEDIATELY emit a logic block with drawSunset(w, h) using only Canvas token colors (clear, rect, circle, line, text; tokens like \"background\", \"card\", \"chart-1\"..\"chart-5\", \"foreground\", \"muted-foreground\") and an advanceSunset() function that increments state.time by 15 modulo 100 (state.time = ((state.time ? state.time : 40) + 15) % 100).",
-      "Then wrap a title Text showing the time, a Canvas with draw=\"drawSunset\" label=\"Sunset simulator\" height={220}, and a Button labeled \"Advance time\" with onPress={() => advanceSunset()} inside a Box surface=\"card\" border.",
-      "Put the logic block before the controls, never use raw hex/rgb colors, and finish with 4–6 sentences describing the simulator.",
-    ].join(" "),
-    systemHint:
-      "This is the SPEC §8.3 unanticipated interface scenario. Use a logic fence with drawSunset and advanceSunset first, then Box + Text + Canvas + Button; Canvas colors are theme tokens only and drawSunset must be read-only.",
+    prompt:
+      "Build a small interactive sunset simulator: let me advance the time and watch the sun move across the sky and set.",
     demoReasoning:
       "Canvas draw mode can only emit token-colored commands. A bounded logic function advances state.time and the canvas redraws reactively.",
     demoResponse: `A small sunset simulator built from the low-level primitives.
@@ -237,12 +199,8 @@ function advanceSunset() {
     category: "domain",
     description:
       "Host-registered WeatherCard domain component reading source data.",
-    prompt: [
-      "Show the current weather for Seattle using the host WeatherCard component.",
-      "Emit a WeatherCard with id=\"seattle-card\", city=\"Seattle\", unit=\"°C\", source=\"weather.forecast\" and args={{ city: \"Seattle\" }}, then one short sentence.",
-    ].join(" "),
-    systemHint:
-      "This scenario demonstrates the host-registered WeatherCard component. Use <WeatherCard id=\"seattle-card\" city=\"Seattle\" unit=\"°C\" source=\"weather.forecast\" args={{ city: \"Seattle\" }} />.",
+    prompt:
+      "How's the weather in Seattle right now? I'd like the current conditions and what it feels like outside.",
     demoReasoning:
       "WeatherCard is registered by the host and reads its data slot when literal temperature props are absent.",
     demoResponse: `The host domain component shows current conditions for Seattle.
@@ -258,9 +216,7 @@ It uses the same tokenized surfaces and data-slot fallback as the built-in widge
     description:
       "Deterministic fixture: a long loop hits E_LOGIC_BUDGET and rolls back state.",
     prompt:
-      "Create a button that runs a long counting loop and sets state.blocked when it finishes. (Failure preset: the loop intentionally exceeds the logic step budget to demonstrate transactional rollback.)",
-    systemHint:
-      "Failure preset: demonstrate E_LOGIC_BUDGET rollback with a bounded logic loop that exceeds maxLogicSteps and attempts a state write.",
+      "Create a button that adds up every number from 1 to a million and tells me when it's done.",
     demoReasoning:
       "The loop is intentionally larger than maxLogicSteps so pressing the button exercises the transactional budget failure path.",
     demoResponse: `This failure preset runs a long loop when you press the button. The logic budget stops it and rolls back the state write.
@@ -288,12 +244,7 @@ function runLongLoop() {
     category: "failure",
     description:
       "Gateway fault abortAt=120 (clean) / Direct stream truncates at 120 chars.",
-    prompt: [
-      "Compare the current weather in Seattle and Portland side by side.",
-      "Write two short introductory paragraphs, then a Row with two Cards and a Stat bound to source=\"weather.forecast\" with unique ids abort-seattle and abort-portland.",
-    ].join(" "),
-    systemHint:
-      "Failure preset: the stream will be truncated mid-answer via abortAt=120.",
+    prompt: "Compare the current weather in Seattle and Portland side by side.",
     fault: { abortAt: 120, abortMode: "clean" },
     demoReasoning:
       "This answer is long enough to be cut off mid-stream at 120 characters while preserving whatever arrived.",
@@ -317,9 +268,7 @@ The comparison layout keeps both cities visible side by side as soon as the data
     description:
       "Deterministic fixture: unknown component, bad prop and bad expression degrade per SPEC §3.8.",
     prompt:
-      "Show a deterministic degradation demo with an unknown component, a bad prop and a bad expression. (Failure preset fixture.)",
-    systemHint:
-      "Failure preset: unknown component, unknown prop and expression parse error must degrade locally without blanking the answer.",
+      "Show a demo that includes a missing widget, an invalid property and a broken expression so I can see how the UI degrades.",
     demoReasoning:
       "These nodes intentionally trigger W_UNKNOWN_COMPONENT, W_UNKNOWN_PROP and E_EXPR_PARSE so the debug drawer shows real diagnostics.",
     demoResponse: `Here is a partially degraded answer. Unknown components and bad props fall back safely while valid content keeps rendering.

@@ -568,9 +568,9 @@ export function createImageSearchTool(
 
   return {
     description:
-      'Search the web for an https image (TinyFish). Use as source on <Image id="eiffel" source="image.search" args={{ query: "Eiffel Tower" }} alt="Eiffel Tower" /> right after a one-line heading; returns { src, url, alt, results } where src/url is an https image URL.',
+      "Search the web for an https image (TinyFish). Returns { src, url, alt, results } where src/url is an https image URL. Use as the source of an Image component when the user asks to find or see an image.",
     args: {
-      query: 'string (image search query, e.g. "Eiffel Tower"; max 200 chars; use query, not q)',
+      query: 'string (image search query, e.g. "Eiffel Tower"; max 200 chars)',
       q: "string (optional alias for query)",
       alt: "string (optional alt text; defaults to query)",
       count: "number (optional 1..10 results; default 3)",

@@ -343,25 +343,22 @@ test("L1 serverStatusLines maps trace error/loading/ready states without stickin
   expect(ready[2]).toBe("Server diagnostic codes: none");
 });
 
-test("L1 scenario-6 prompt guidance and gateway system prompt", () => {
+test("L1 scenario-6 prompt is natural and the shared host prompt covers image.search", () => {
   const scenario = scenarioById("image-search");
   expect(scenario).toBeDefined();
   const prompt = scenario!.prompt;
-  expect(prompt).toContain("one-line heading");
-  expect(prompt).toContain("IMMEDIATELY");
-  expect(prompt).toContain("NO paragraph before it");
-  expect(prompt).toContain('id="eiffel"');
-  expect(prompt).toContain('args={{ query: "Eiffel Tower" }}');
-  expect(prompt).toContain("12–14 detailed sentences");
-  expect(prompt).toContain("200+ words");
-  expect(prompt).toContain("query, not q");
-  const hint = scenario!.systemHint ?? "";
-  expect(hint).toContain("one-line heading");
-  expect(hint).toContain("NO paragraph before it");
-  expect(hint).toContain('args={{ query: "Eiffel Tower" }}');
-  expect(hint).toContain("query string, not q");
+  expect(prompt).toBe(
+    "Find me an image of the Eiffel Tower and tell me its history in detail — how it was built, what it was for, and why it matters today.",
+  );
+  expect(prompt).not.toMatch(/<\/?[A-Z][A-Za-z0-9]*/);
+  expect(prompt).not.toContain("IMMEDIATELY");
+  expect(prompt).not.toContain("NO paragraph before it");
+  expect(prompt).not.toContain('id="eiffel"');
+  expect(prompt).not.toContain("args=");
+  expect(prompt).not.toContain("200+ words");
+  expect("systemHint" in scenario!).toBe(false);
 
-  // Demo response places the Image tag immediately after the heading.
+  // Demo response still places the Image tag immediately after the heading.
   const demo = scenario!.demoResponse;
   const headingIndex = demo.indexOf("# Eiffel Tower");
   const tagIndex = demo.indexOf('<Image id="eiffel"');
@@ -377,25 +374,28 @@ test("L1 scenario-6 prompt guidance and gateway system prompt", () => {
 
   const system = labSystemPrompt();
   expect(system).toContain("`image.search`");
-  expect(system).toContain("query");
-  expect(system).toContain("Eiffel Tower");
+  expect(system).toContain("allowlisted https image URL");
+  expect(system).toContain("source of an Image component");
   expect(system).toContain("{ src, url, alt, results }");
-  expect(system).toContain("not q");
+  expect(system).toContain("Host rendering guidance:");
+  expect(system).toContain("so tool results can arrive before the answer ends");
+  expect(system).not.toContain("NO paragraph before it");
+  expect(system).not.toContain("not q");
 
   const messages = buildGatewayMessages({
     history: [{ role: "user", content: "Find an image" }],
-    scenario,
   });
   expect(messages[0].role).toBe("system");
-  expect(messages[0].content).toContain("Scenario guidance:");
-  expect(messages[0].content).toContain("NO paragraph before it");
+  expect(messages[0].content).not.toContain("Scenario guidance:");
+  expect(messages[0].content).not.toContain("IMMEDIATELY");
 
   const built = buildImageScenarioPrompt("Seattle skyline");
-  expect(built).toContain('id="seattle-skyline"');
-  expect(built).toContain('args={{ query: "Seattle skyline" }}');
-  expect(built).toContain("12–14 detailed sentences");
-  expect(built).toContain("200+ words");
-  expect(built).not.toContain("5–8 detailed sentences");
+  expect(built).toBe(
+    "Find me an image of Seattle skyline and tell me its history and significance in detail.",
+  );
+  expect(built).not.toContain("<Image");
+  expect(built).not.toContain("id=");
+  expect(built).not.toContain("args=");
   expect(imageIdForQuery("Eiffel Tower")).toBe("eiffel");
   expect(imageIdForQuery("Seattle skyline")).toBe("seattle-skyline");
   expect(imageIdForQuery("  ")).toBe("image");

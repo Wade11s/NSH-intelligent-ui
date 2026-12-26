@@ -54,31 +54,13 @@ export function imageIdForQuery(query: string): string {
   return /^[a-z_]/.test(slug) ? slug : `img-${slug}`;
 }
 
-function escapeJsxString(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-}
-
-function escapeAttr(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "");
-}
-
 /**
- * Scenario-6 prompt: one-line heading, then the Image source tag immediately
- * (no paragraph before it), then ~12–14 detailed sentences (~200+ words) of
- * trailing analysis so real image-search latency has time to land its patch
- * before `answer.done`.
+ * Scenario-6 user prompt: a natural request. Component choice and placement
+ * come from the shared host system prompt and tool metadata, not the prompt.
  */
 export function buildImageScenarioPrompt(query: string): string {
   const trimmed = query.trim().length > 0 ? query.trim() : "Eiffel Tower";
-  const id = imageIdForQuery(trimmed);
-  const jsQuery = escapeJsxString(trimmed);
-  const alt = escapeAttr(trimmed);
-  return [
-    `Find an image of ${trimmed} for me.`,
-    `Start with a one-line heading, then IMMEDIATELY emit <Image id="${id}" source="image.search" args={{ query: "${jsQuery}" }} alt="${alt}" aspect={16 / 9} fit="cover" /> on its own line with NO paragraph before it.`,
-    "The args must be the simple query string (query, not q or a complex object) and the id must be explicit.",
-    `After the tag, write 12–14 detailed sentences (roughly 200+ words) about ${trimmed}, covering its history, construction, engineering, visitors, and cultural significance, so the image search tool has time to return its patch before the answer finishes.`,
-  ].join(" ");
+  return `Find me an image of ${trimmed} and tell me its history and significance in detail.`;
 }
 
 export interface ImageScenarioPanelProps {

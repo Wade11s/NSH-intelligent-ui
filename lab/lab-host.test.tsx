@@ -161,13 +161,17 @@ test("L1 prompt builder includes host WeatherCard and tool metadata", () => {
   expect(prompt).toContain("### WeatherCard");
   expect(prompt).toContain("`weather.forecast`:");
   expect(prompt).toContain("`image.search`:");
+  expect(prompt).toContain("Host rendering guidance:");
+  expect(prompt).toContain("source-bound Stat/Card");
+  expect(prompt).toContain("WeatherCard for a single city's current weather");
+  expect(prompt).toContain("so tool results can arrive before the answer ends");
   const messages = buildGatewayMessages({
     history: [{ role: "user", content: "Compare two cities" }],
-    scenario: scenarioById("bagel-scaling"),
   });
   expect(messages).toHaveLength(2);
   expect(messages[0].role).toBe("system");
-  expect(messages[0].content).toContain("Scenario guidance:");
+  expect(messages[0].content).toContain("Host rendering guidance:");
+  expect(messages[0].content).not.toContain("Scenario guidance:");
   expect(messages[1]).toEqual({ role: "user", content: "Compare two cities" });
 });
 

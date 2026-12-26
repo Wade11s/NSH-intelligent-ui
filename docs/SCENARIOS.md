@@ -5,6 +5,25 @@ acceptance scenarios in [SPEC §8.3](SPEC.md). Each scenario section is
 self-contained so additional scenarios can be appended without rewriting the
 others.
 
+> **Prompt note (2026-12-27):** The lab scenario prompts were simplified to
+> natural user requests after the recorded real-model runs below; they no
+> longer contain component tags, prop names, placement or trailing-length
+> instructions. Component selection comes from the shared host system prompt
+> (`lab/app/prompt.ts`: registered component specs + tool metadata + one
+> general host rendering guidance block). The real-run metrics and traces
+> below remain as recorded with the earlier explicit prompts.
+>
+> **Post-change real-model check (2026-12-27):** sending the natural prompts
+> with the shared host system prompt to the local gateway still produced the
+> intended UI without prompt-level syntax — single-city weather emitted a
+> `WeatherCard` plus source-bound `Stat`s and patched them via
+> `weather.forecast`; the Seattle/Portland comparison emitted a `Row` with two
+> `Card`s (WeatherCard + high/low Stats) and patched before done; bagel scaling
+> emitted a bound `Slider` + logic functions + derived Stats; the image request
+> (`…tell me its history in detail…`) emitted an `Image` sourced from
+> `image.search` and received its patch before `answer.done` on Kimi, DeepSeek
+> and GLM.
+
 ## Overview
 
 - **Scenario 6 — Image search early trigger** is documented in full below
@@ -65,30 +84,27 @@ Selecting **Image search early trigger** in the lab sidebar renders a dedicated
 
 ### Prompt guidance
 
-`lab/app/scenarios.ts` scenario `image-search`, `lab/app/prompt.ts`
-`LAB_PROMPT_TOOLS`, and `server/tools/image-search.ts` tool metadata all tell
-the model:
+The current `image-search` scenario prompt is a natural request for an image
+and a detailed explanation: `Find me an image of the Eiffel Tower and tell me
+its history in detail — how it was built, what it was for, and why it matters
+today.` The dedicated panel's `buildImageScenarioPrompt(query)` asks `Find me
+an image of <query> and tell me its history and significance in detail.`
+(presets: `Eiffel Tower`, `Seattle skyline`). Component choice comes from the
+shared host system prompt: registered specs (including `Image` with `source`
+support), `LAB_PROMPT_TOOLS["image.search"]` metadata describing the simple
+`query` arg and `{ src, url, alt, results }` return shape (allowlisted https
+URL), and the general guidance to continue with explanation after a
+source-backed component so tool results can arrive before the answer ends. No
+scenario-specific syntax, placement or trailing-length guidance is sent with
+the prompt.
 
-- Start with a **one-line heading**, then **immediately** emit the self-closing
-  `<Image id="..." source="image.search" args={{ query: "..." }} alt="..."
-  aspect={16 / 9} fit="cover" />` tag on its own line with **no paragraph
-  before it**.
-- Use a simple `query` string in `args` (`query`, not `q` or a nested object),
-  an explicit `id`, and an `alt` description. The tool returns `{ src, url,
-  alt, results }` where `src`/`url` is an allowlisted https image URL.
-- Write **12–14 detailed sentences (~200+ words) of trailing analysis after the
-  tag** so the tool has time to return its patch before `answer.done`. The
-  lab's default `Run Image Search` button builds this longer trailing-analysis
-  prompt from the current query (presets: `Eiffel Tower`, `Seattle skyline`).
-
-Measured caveat: the original short 5–8 sentence prompt made the local
-`group/ds4.1f-1214` model produce only 1,240 characters in about 1.3 s after the
-tag closed, while real TinyFish took 2.8–5.6 s; the server scheduler aborted the
-in-flight tool at `answer.done` (`cancelled=1`) and correctly emitted no late
-patch. The default `Run Image Search` prompt therefore asks for 12–14 detailed
-sentences (~200+ words) after the tag. For the recorded real run below we used
-an even longer 16–20 sentence variant (~4,400 characters) so the stream
-remained open long enough for the real tool to complete before `answer.done`.
+Historical measurement note: the earlier explicit prompt asked for 12–14
+trailing sentences (~200+ words) because a short 5–8 sentence prompt let the
+local `group/ds4.1f-1214` model finish in ~1.3 s while real TinyFish took
+2.8–5.6 s, causing the scheduler to abort the in-flight tool at `answer.done`
+(`cancelled=1`, no late patch). The IU-035 and 3-model matrix real runs below
+were recorded with that earlier prompt; L2 replay tests still cover the
+early-trigger timing with the curated traces.
 
 ### Path A — With gateway (server early trigger)
 
@@ -387,20 +403,10 @@ files into `lab/scenario-traces-data.ts` (pure TS, no `fs`, importable by
 
 ### Scenario 1 — Two-city weather comparison (Seattle vs Portland)
 
-**Prompt** (`lab/app/scenarios.ts` + `LAB_PROMPT_TOOLS["weather.forecast"]`):
+**Prompt** (`lab/app/scenarios.ts`):
 
-> Compare the current weather in Seattle and Portland side by side. Start with
-> a one-line heading, then IMMEDIATELY emit a Row with columns={2} and two
-> Cards, each containing a Stat bound to source="weather.forecast" with unique
-> ids (seattle-temp for Seattle, portland-temp for Portland), args={{ city:
-> "Seattle" }} / args={{ city: "Portland" }}, unit="°C" and a short hint. Do
-> not set value on the Stat: the weather.forecast data slot provides
-> data.value and data.temperatureC (plus windKmh, humidity, weatherCode, highC,
-> lowC, temperatureF). Use one Row with two Cards side by side (not two stacked
-> duplicate blocks). After the tags, write 8–10 detailed sentences comparing
-> the two cities (temperature, wind, humidity, daily high/low and practical
-> advice) so the weather tool has time to return its patches before the answer
-> finishes.
+> What's the weather like in Seattle and Portland right now? Please compare the
+> current conditions — temperature, wind, humidity and today's high/low.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 1315, first tag Row 1416, first interactive
 Stat 1664, patches 2633/2786, done 3869, lead 1083; DeepSeek TTFT 1845, first
@@ -436,16 +442,9 @@ sentences. All 3 models pass; no library bug.
 
 **Prompt** (`lab/app/scenarios.ts`):
 
-> Scale a bagel recipe that uses 60 g flour and 36 g water per bagel. Start
-> with one short sentence, then IMMEDIATELY place a logic block with
-> flourGrams(bagels) returning bagels * 60 and waterGrams(bagels) returning
-> bagels * 36, followed by a Slider with bind="bagels" initial={3} min={1}
-> max={12} step={1} label="Bagels". Then emit inline expression Text lines
-> showing the current flour and water amounts from state.bagels (for example
-> {flourGrams(state.bagels)} g and {waterGrams(state.bagels)} g). Put the logic
-> block before the controls. After the controls, write 6–8 sentences explaining
-> how the recipe scales from 3 to 7 bagels so the stream stays open long enough
-> to adjust the slider mid-stream.
+> I'm scaling a bagel recipe that uses 60 g flour and 36 g water per bagel. Let
+> me adjust the batch from 3 to 7 bagels and see the flour and water amounts
+> update.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 1441, first tag 1741, done 2751, 910 chars;
 DeepSeek TTFT 988, first tag 1210, done 2532, 1470 chars; GLM TTFT 2403, first
@@ -494,17 +493,9 @@ on all models. No library bug.
   limit slice, invalid args, determinism, registration/metadata, prompt spec,
   `checkAnswer` with `source="pace.history"`).
 
-**Prompt** (`lab/app/scenarios.ts` + `LAB_PROMPT_TOOLS["pace.history"]`):
+**Prompt** (`lab/app/scenarios.ts`):
 
-> Show my last eight 5K paces as a trend using the host pace.history tool.
-> Start with one short sentence, then IMMEDIATELY emit <Chart id="pace"
-> type="line" source="pace.history" args={{}} title="Last eight 5K paces"
-> xLabel="Run" yLabel="Pace (min/km)" emptyText="No run data yet." /> on its
-> own line. Do NOT pass a data prop: the pace.history tool returns Chart-ready
-> rows under data (label + numeric pace in min/km) plus averagePace and
-> fastestPace summary fields. After the chart tag, write 6–8 sentences
-> interpreting the downward pace trend (lower pace is faster) so the tool patch
-> arrives before the answer finishes.
+> How have my last eight 5K paces been trending? Show me the trend.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 1110, tag 1410, patch 1411, done 2520, lead
 1109; DeepSeek TTFT 1072, tag 1240, patch 1240, done 2514, lead 1274; GLM TTFT
@@ -536,18 +527,18 @@ normalizes. No library bug.
 
 ### Scenario 4 — What changed in this draft? (Diff)
 
-**Prompt** (`lab/app/scenarios.ts`): gives exact 2-line before draft and 3-line
-after draft with `\n` escapes, then:
+**Prompt** (`lab/app/scenarios.ts`):
 
-> Start with one short sentence, then IMMEDIATELY emit <Diff id="draft-diff"
-> mode="unified" before={"We will ship the beta on Friday and gather
-> feedback.\nThe rollout stays limited to the core team."} after={"We will ship
-> the beta on Thursday, then gather feedback from design partners.\nThe rollout
-> stays limited to the core team.\nWe will publish a summary every week."} />
-> on its own line. Pass before and after as expression string literals in
-> braces with \n escape sequences for line breaks (not raw newlines inside the
-> tag). After the Diff tag, write 4–6 sentences summarizing the date change,
-> the expanded audience and the new weekly summary.
+> What changed between these two drafts of a launch announcement?
+>
+> Before:
+> We will ship the beta on Friday and gather feedback.
+> The rollout stays limited to the core team.
+>
+> After:
+> We will ship the beta on Thursday, then gather feedback from design partners.
+> The rollout stays limited to the core team.
+> We will publish a summary every week.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 892, tag 1092, done 1724, 817 chars;
 DeepSeek TTFT 689, tag 893, done 1556, 997 chars; GLM TTFT 2435, tag 3729, done
@@ -576,15 +567,8 @@ escapes. No library bug.
 
 **Prompt** (`lab/app/scenarios.ts`):
 
-> Create a short quiz form. Start with one short sentence, then a logic block
-> with a submitQuiz function that sets submitted=true (for example
-> set("submitted", true)), then a Select bound to topic with Math and Science
-> options, an Input bound to name labeled "Your name", a Checkbox bound to
-> agree labeled "I agree to the quiz rules", and a Button labeled "Submit" with
-> onPress={() => submitQuiz()}. Put the logic block BEFORE the controls, and
-> show whether the form was submitted with an inline expression Text line.
-> After the form, add 4–6 sentences explaining the quiz rules so the stream
-> stays open.
+> Make a short quiz form for me: let me pick a Math or Science topic, enter my
+> name, agree to the quiz rules, and submit it.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 1268, tag 1568, done 2391, 977 chars;
 DeepSeek TTFT 692, tag 848, done 1718, 1234 chars; GLM TTFT 1995, tag 3060, done
@@ -605,9 +589,7 @@ function present.
 
 **Prompt** (`lab/app/scenarios.ts`):
 
-> Let's just chat for a moment — no interface components, no tags, no code
-> fences and no visual widgets. Reply in plain Markdown prose only (2–3 short
-> paragraphs): ask me how my day is going and offer a few ways you could help.
+> Hey, how's your day going? Let's just chat for a bit.
 
 **Real runs:** 3/3 PASS (Kimi TTFT 886, done 1333, 287 chars; DeepSeek TTFT
 748, done 1562, 483 chars; GLM TTFT 2616, done 6333, 628 chars). All three:
@@ -684,17 +666,8 @@ remain green. No library bug.
 
 **Prompt** (`lab/app/scenarios.ts`):
 
-> Build a sunset simulator with the low-level primitives. Start with one short
-> sentence, then IMMEDIATELY emit a logic block with drawSunset(w, h) using
-> only Canvas token colors (clear, rect, circle, line, text; tokens like
-> "background", "card", "chart-1".."chart-5", "foreground",
-> "muted-foreground") and an advanceSunset() function that increments
-> state.time by 15 modulo 100 (state.time = ((state.time ? state.time : 40) +
-> 15) % 100). Then wrap a title Text showing the time, a Canvas with
-> draw="drawSunset" label="Sunset simulator" height={220}, and a Button labeled
-> "Advance time" with onPress={() => advanceSunset()} inside a Box
-> surface="card" border. Put the logic block before the controls, never use raw
-> hex/rgb colors, and finish with 4–6 sentences describing the simulator.
+> Build a small interactive sunset simulator: let me advance the time and watch
+> the sun move across the sky and set.
 
 **Real runs:** 3/3 PASS after one retry (Kimi TTFT 1792, first tag Box 3891,
 first interactive Canvas 4091, done 5005, 1928 chars; DeepSeek TTFT 6074, first

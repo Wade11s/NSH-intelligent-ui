@@ -32,8 +32,6 @@ export interface LabScenario {
   description: string;
   /** Golden prompt placed in the composer when the scenario is selected. */
   prompt: string;
-  /** Optional extra system guidance for gateway mode. */
-  systemHint?: string;
   /** Gateway fault injection passed in the POST /answer body. */
   fault?: LabScenarioFault;
   /** Deterministic IUI Markdown streamed in Direct mode. */

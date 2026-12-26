@@ -98,9 +98,6 @@ const MATRIX_SCENARIOS = [
   "custom-primitive",
 ] as const;
 
-const IMAGE_PROMPT_EXTRA =
-  " To ensure the real image search result arrives before the answer finishes, write at least 24–30 detailed sentences (at least 5000 characters) of trailing analysis after the Image tag.";
-
 const KNOWN_TOOLS = [
   "weather.forecast",
   "image.search",
@@ -229,13 +226,9 @@ async function runOnce(
 ): Promise<RunSummary> {
   const scenario = scenarioById(scenarioId);
   if (scenario === undefined) throw new Error(`Unknown scenario ${scenarioId}`);
-  const prompt =
-    scenario.id === "image-search"
-      ? `${scenario.prompt}${IMAGE_PROMPT_EXTRA}`
-      : scenario.prompt;
+  const prompt = scenario.prompt;
   const messages = buildGatewayMessages({
     history: [{ role: "user", content: prompt }],
-    scenario,
   });
 
   const live: LiveMetrics = {
@@ -558,34 +551,43 @@ async function runOnce(
   if (scenarioId === "weather-compare") {
     const rowTwo = /<Row\b[^>]*columns=\{?2\}?/.test(text);
     const cardCount = planNames.filter((name) => name === "Card").length;
+    const weatherCards = plans.filter(
+      (plan) => plan.name === "WeatherCard" && plan.source === "weather.forecast",
+    );
     const weatherStats = plans.filter(
       (plan) => plan.name === "Stat" && plan.source === "weather.forecast",
     );
-    const ids = weatherStats.map((plan) => plan.key);
+    const weatherPlans = [...weatherCards, ...weatherStats];
+    const ids = weatherPlans.map((plan) => plan.key);
+    const comparisonLayout = rowTwo && (cardCount >= 2 || weatherCards.length >= 2);
     checks.rowColumns2 = rowTwo;
     checks.cardCount = cardCount;
+    checks.weatherCardCount = weatherCards.length;
     checks.weatherStatCount = weatherStats.length;
+    checks.weatherPlanCount = weatherPlans.length;
     checks.patchBeforeDone = patchBeforeDone();
     checks.patchCount = patches.length;
-    if (!rowTwo) failures.push("missing Row columns={2}");
-    if (cardCount < 2) failures.push(`expected 2 Cards, got ${cardCount}`);
-    if (weatherStats.length < 2 || new Set(ids).size < 2) {
-      failures.push(`expected 2 source-bound weather Stats, got ${ids.join(",")}`);
+    if (!comparisonLayout) {
+      failures.push("missing side-by-side comparison layout (Row columns={2} with two Cards or WeatherCards)");
+    }
+    if (weatherPlans.length < 2 || new Set(ids).size < 2) {
+      failures.push(`expected 2 source-bound weather components, got ${ids.join(",")}`);
     }
     if (patches.length < 2) failures.push(`expected 2 weather patches, got ${patches.length}`);
     if (!patchBeforeDone()) failures.push("weather patches not all before done");
     if (patches.some((p) => p.kind === "error")) failures.push("weather patch error");
   } else if (scenarioId === "bagel-scaling") {
-    const slider = /<Slider\b[^>]*bind=["']bagels["']/.test(text);
-    const sliderClose = text.search(/<Slider\b[^>]*\/>/);
-    const trailingAfterSlider =
-      sliderClose >= 0 ? text.length - (text.indexOf(">", sliderClose) + 1) : 0;
-    checks.sliderBindBagels = slider;
+    const slider = plans.find((plan) => plan.name === "Slider");
+    const sliderBound = slider?.bind !== undefined || /<Slider\b[^>]*bind=/.test(text);
+    const dynamic =
+      /state\.[A-Za-z_]/.test(text) || logicFunctionNames.length > 0;
+    checks.sliderPlan = slider !== undefined;
+    checks.sliderBound = sliderBound;
+    checks.hasDynamicState = dynamic;
     checks.logicFunctions = typeof stats.logicFunctions === "number" ? stats.logicFunctions : 0;
-    checks.trailingAfterSlider = trailingAfterSlider;
-    if (!slider) failures.push('missing Slider bind="bagels"');
-    if ((checks.logicFunctions as number) < 2) failures.push("expected >=2 logic functions");
-    if (trailingAfterSlider < 100) failures.push("insufficient trailing tokens after Slider");
+    if (slider === undefined) failures.push("missing Slider plan");
+    if (!sliderBound) failures.push("Slider is not bound to state");
+    if (!dynamic) failures.push("missing dynamic state/logic expression");
   } else if (scenarioId === "pace-5k") {
     const chart = plans.find(
       (plan) => plan.name === "Chart" && plan.source === "pace.history",
@@ -600,15 +602,16 @@ async function runOnce(
     if (!patchBeforeDone(chart?.key ?? "pace")) failures.push("pace patch not before done");
   } else if (scenarioId === "draft-diff") {
     const diff = plans.find((plan) => plan.name === "Diff");
-    const hasUnified = /<Diff\b[^>]*mode=["']unified["']/.test(text);
+    const hasSplit = /<Diff\b[^>]*mode=["']split["']/.test(text);
     const hasThursday = text.includes("Thursday");
     const hasFriday = text.includes("Friday");
     checks.diffPlan = diff !== undefined;
-    checks.unifiedMode = hasUnified;
+    // Unified is the default Diff mode; accept an omitted mode prop.
+    checks.unifiedMode = diff !== undefined && !hasSplit;
     checks.mentionsThursday = hasThursday;
     checks.mentionsFriday = hasFriday;
     if (diff === undefined) failures.push("missing Diff plan");
-    if (!hasUnified) failures.push('missing mode="unified"');
+    if (hasSplit) failures.push("Diff used split mode for the draft change request");
     if (!hasThursday || !hasFriday) failures.push("draft strings missing key edits");
     if (diagnosticCodes.includes("E_EXPR_PARSE")) failures.push("E_EXPR_PARSE present");
   } else if (scenarioId === "quiz-form") {
@@ -618,9 +621,11 @@ async function runOnce(
       if (!present) failures.push(`missing ${name} plan`);
     }
     checks.logicFunctions = typeof stats.logicFunctions === "number" ? stats.logicFunctions : 0;
-    checks.hasSubmitQuiz = text.includes("submitQuiz");
-    if ((checks.logicFunctions as number) < 1) failures.push("missing logic function");
-    if (!checks.hasSubmitQuiz) failures.push("missing submitQuiz reference");
+    checks.hasBoundControl =
+      plans.some((plan) => plan.bind !== undefined) || /\bbind=/.test(text);
+    checks.hasButtonAction = /<Button\b[^>]*onPress=/.test(text);
+    if (!checks.hasBoundControl) failures.push("missing bound form control");
+    if (!checks.hasButtonAction) failures.push("missing Button action");
   } else if (scenarioId === "chit-chat") {
     const tags = typeof stats.tags === "number" ? stats.tags : -1;
     const nodes = typeof stats.nodes === "number" ? stats.nodes : -1;
@@ -631,14 +636,18 @@ async function runOnce(
     if (checked.plans.length !== 0) failures.push("expected 0 component plans");
   } else if (scenarioId === "image-search") {
     const image = plans.find((plan) => plan.name === "Image");
-    const imagePatch = patches.find((p) => p.key === (image?.key ?? "eiffel"));
+    const imageKey = image?.key;
+    const imagePatch =
+      imageKey !== undefined
+        ? patches.find((p) => p.key === imageKey)
+        : undefined;
     checks.imagePlan = image !== undefined;
     checks.patchKind = imagePatch?.kind ?? null;
-    checks.patchBeforeDone = patchBeforeDone(image?.key ?? "eiffel");
+    checks.patchBeforeDone = imageKey !== undefined && patchBeforeDone(imageKey);
     if (image === undefined) failures.push("missing Image plan");
     if (imagePatch === undefined) failures.push("missing image patch");
     else if (imagePatch.kind !== "data") failures.push("image patch was error");
-    if (!patchBeforeDone(image?.key ?? "eiffel")) failures.push("image patch not before done");
+    if (!checks.patchBeforeDone) failures.push("image patch not before done");
   } else if (scenarioId === "custom-primitive") {
     for (const name of ["Box", "Text", "Canvas", "Button"]) {
       const present = planNames.includes(name);
@@ -646,10 +655,10 @@ async function runOnce(
       if (!present) failures.push(`missing ${name} plan`);
     }
     checks.logicFunctions = typeof stats.logicFunctions === "number" ? stats.logicFunctions : 0;
-    checks.hasDrawSunset = logicFunctionNames.includes("drawSunset");
-    checks.hasAdvanceSunset = logicFunctionNames.includes("advanceSunset");
-    if (!checks.hasDrawSunset) failures.push("missing drawSunset function");
-    if (!checks.hasAdvanceSunset) failures.push("missing advanceSunset function");
+    checks.hasCanvasDraw = /<Canvas\b[^>]*draw=/.test(text);
+    checks.hasLogicFunctions = logicFunctionNames.length > 0;
+    if (!checks.hasCanvasDraw) failures.push("missing Canvas draw function reference");
+    if (!checks.hasLogicFunctions) failures.push("missing Canvas draw logic function");
     for (const code of ["E_LOGIC_PARSE", "E_LOGIC_BUDGET", "E_CANVAS_BUDGET", "W_CANVAS_INVALID"]) {
       if (diagnosticCodes.includes(code)) failures.push(`diagnostic ${code}`);
     }
