@@ -228,6 +228,11 @@ All files are valid PNGs, verified by signature + IHDR dimensions + size
 `lab-artifacts/web-smoke/screens/` and copied into `docs/qa/screens/` only after
 every capture succeeds (a failed run leaves prior curated screenshots intact).
 
+> Note (post-IU-042): the lab shell was later refreshed with the Showcase view
+> and graphite/citrus theme; see `lab-showcase-light.png` and
+> `lab-showcase-dark.png` in `docs/qa/screens/`. The `web-*.png` captures above
+> remain the IU-042 packaged-Web QA evidence at the time of that run.
+
 ## Harness notes and findings for the lab / NSH (not edited by this worker)
 
 1. **Streaming repaint with Debug drawer**: in the packaged Web build, the

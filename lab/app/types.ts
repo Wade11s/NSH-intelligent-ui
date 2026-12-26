@@ -4,6 +4,8 @@ import type { Diagnostic, FinishReason } from "nsh-intelligent-ui";
 
 export type LabMode = "gateway" | "direct";
 
+export type LabView = "showcase" | "chat";
+
 export type ScenarioCategory =
   | "core"
   | "conversation"

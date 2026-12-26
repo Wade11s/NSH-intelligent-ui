@@ -20,7 +20,7 @@ function UserRow(props: { message: () => ChatMessage }): JSX.Element {
   return (
     <View class="w-full flex-row justify-end">
       <View
-        class="rounded-(--radius) bg-primary px-3 py-2"
+        class="rounded-(--radius) bg-primary px-3.5 py-2.5 shadow-sm"
         style={{ maxWidth: "85%" }}
       >
         <Text class="text-sm text-primary-foreground">{props.message().text}</Text>
@@ -41,7 +41,7 @@ function ColdRow(props: { message: () => ChatMessage }): JSX.Element {
     return message.text.length > 0 ? message.text : "(empty answer)";
   });
   return (
-    <View class="w-full gap-1 rounded-(--radius) border border-border bg-card p-3">
+    <View class="w-full gap-1 rounded-(--radius) border border-border bg-card p-3 shadow-sm">
       <Text class="text-xs font-medium text-muted-foreground">{statusLabel()}</Text>
       <Text class="text-sm text-card-foreground">{bodyText()}</Text>
     </View>
@@ -76,15 +76,16 @@ function LiveAssistant(props: {
   });
   const expanded = (): boolean => props.expandedReasoning()[props.id] === true;
   return (
-    <View class="w-full gap-2 rounded-(--radius) border border-border bg-card p-3">
+    <View class="w-full gap-2 rounded-(--radius) border border-border bg-card p-3 shadow-sm">
       <View class="w-full flex-row items-center justify-between gap-2">
-        <Text class="text-xs font-medium text-muted-foreground">Assistant</Text>
-        <View class="flex-row items-center gap-2">
+        <Text class="text-sm font-medium text-card-foreground">Assistant</Text>
+        <View class="flex-row items-center gap-1.5">
           <Text class="text-xs text-muted-foreground">{statusLabel()}</Text>
           <LabButton
             label="Inspect"
             accessibilityLabel="Inspect answer"
             tone="ghost"
+            size="sm"
             onPress={() => props.onInspect(props.id)}
           />
         </View>

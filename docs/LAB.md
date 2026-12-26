@@ -3,9 +3,13 @@
 `lab/` is the real-environment test host for `nsh-intelligent-ui` (SPEC §8.2,
 §8.3). It is a working desktop chat app built with pure TSX:
 
-- scenario sidebar with golden prompts and deterministic failure presets;
-- conversation backed by `nsh` `List` with one host-owned `AnswerStore` per
-  message id kept **outside** the list rows;
+- Showcase view (default when opening `lab/App.tsx`): a polished gallery of the
+  built-in library rendered through the real `IntelligentAnswer` pipeline, with
+  KPI cards, live controls, data display, and Box/Text/Canvas demos;
+- workspace sidebar with Showcase / Chat host navigation, scenario search, and
+  grouped scenario entries (golden prompts + deterministic failure presets);
+- Chat host view with a conversation backed by `nsh` `List` with one host-owned
+  `AnswerStore` per message id kept **outside** the list rows;
 - gateway mode (SSE frames from `server/gateway.ts`) and Direct mode (offline
   deterministic stream + real client `SourceScheduler` tools);
 - model picker (`GET /models`, fallback list), gateway URL config, Stop/Retry,
@@ -21,12 +25,18 @@ GATEWAY_TRACE_DIR=/tmp/iui-lab-traces bun server/gateway.ts
 curl -s http://127.0.0.1:8788/health
 curl -s http://127.0.0.1:8788/models
 
-# 2. Run the lab (macOS desktop)
+# 2. Run the lab (macOS desktop) — opens the Showcase view by default
 cd lab && nsh run
 
 # Web target (requires `nsh component add web`; verified on this machine)
 cd lab && nsh run --target web
 ```
+
+The app opens on the **Showcase** view. Use the sidebar to switch to **Chat
+host** or click any scenario (this switches to the chat host and fills its
+prompt). `lab/App.tsx` passes `initialView="showcase"`; the `lab-host-*.tsx`
+test harnesses keep the chat host as their initial view. The lab theme
+(graphite + citrus-lime accent, light/dark) lives in `lab/nsh.json`.
 
 No model or tool API keys live in the client. `server/gateway.ts` reads any
 upstream key from its own process environment; the lab bundle only calls the

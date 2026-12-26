@@ -15,32 +15,36 @@ export type LabButtonTone = "primary" | "secondary" | "ghost" | "destructive";
 
 const BUTTON_BASE =
   "min-h-11 flex-row items-center justify-center gap-2 rounded-(--radius) px-3 py-2 text-sm font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
+const BUTTON_BASE_SM =
+  "min-h-11 md:min-h-8 flex-row items-center justify-center gap-1.5 rounded-(--radius) px-2.5 py-1 text-xs font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
 
-function buttonClass(tone: LabButtonTone): string {
+function buttonClass(tone: LabButtonTone, size: "sm" | "md"): string {
+  const base = size === "sm" ? BUTTON_BASE_SM : BUTTON_BASE;
   switch (tone) {
     case "secondary":
-      return `${BUTTON_BASE} border border-border bg-secondary text-secondary-foreground hover:opacity-95 active:opacity-90`;
+      return `${base} border border-border bg-secondary text-secondary-foreground hover:opacity-95 active:opacity-90`;
     case "ghost":
-      return `${BUTTON_BASE} bg-transparent text-foreground hover:bg-muted active:bg-muted`;
+      return `${base} bg-transparent text-foreground hover:bg-muted active:bg-muted`;
     case "destructive":
-      return `${BUTTON_BASE} bg-destructive text-primary-foreground hover:opacity-95 active:opacity-90`;
+      return `${base} bg-destructive text-primary-foreground hover:opacity-95 active:opacity-90`;
     case "primary":
     default:
-      return `${BUTTON_BASE} bg-primary text-primary-foreground hover:opacity-95 active:opacity-90`;
+      return `${base} bg-primary text-primary-foreground hover:opacity-95 active:opacity-90`;
   }
 }
 
-function buttonTextClass(tone: LabButtonTone): string {
+function buttonTextClass(tone: LabButtonTone, size: "sm" | "md"): string {
+  const textSize = size === "sm" ? "text-xs" : "text-sm";
   switch (tone) {
     case "secondary":
-      return "text-sm font-medium text-secondary-foreground";
+      return `${textSize} font-medium text-secondary-foreground`;
     case "ghost":
-      return "text-sm font-medium text-foreground";
+      return `${textSize} font-medium text-foreground`;
     case "destructive":
-      return "text-sm font-medium text-primary-foreground";
+      return `${textSize} font-medium text-primary-foreground`;
     case "primary":
     default:
-      return "text-sm font-medium text-primary-foreground";
+      return `${textSize} font-medium text-primary-foreground`;
   }
 }
 
@@ -48,6 +52,7 @@ export function LabButton(props: {
   label: string;
   onPress?: () => void;
   tone?: LabButtonTone;
+  size?: "sm" | "md";
   disabled?: boolean;
   selected?: boolean;
   expanded?: boolean | null;
@@ -56,12 +61,13 @@ export function LabButton(props: {
   class?: string;
 }): JSX.Element {
   const tone = (): LabButtonTone => props.tone ?? "primary";
+  const size = (): "sm" | "md" => props.size ?? "md";
   const disabled = (): boolean => props.disabled === true;
   const selected = (): boolean => props.selected === true;
   return (
     <BaseButton
       testID={props.testID}
-      class={`${buttonClass(tone())} ${props.class ?? ""}`}
+      class={`${buttonClass(tone(), size())} ${props.class ?? ""}`}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       disabled={disabled()}
       selected={selected()}
@@ -71,8 +77,73 @@ export function LabButton(props: {
         if (typeof props.onPress === "function") props.onPress();
       }}
     >
-      <Text class={buttonTextClass(tone())}>{props.label}</Text>
+      <Text class={buttonTextClass(tone(), size())}>{props.label}</Text>
     </BaseButton>
+  );
+}
+
+/** Compact sidebar navigation row with a leading status dot. */
+export function LabNavItem(props: {
+  label: string;
+  selected?: boolean;
+  dot?: boolean;
+  accessibilityLabel?: string;
+  onPress?: () => void;
+  testID?: string;
+}): JSX.Element {
+  const selected = (): boolean => props.selected === true;
+  return (
+    <BaseButton
+      testID={props.testID}
+      class="min-h-11 md:min-h-9 w-full flex-row items-center gap-2 rounded-(--radius) px-2.5 py-1.5 transition-colors duration-150 ease-out hover:bg-sidebar-accent active:opacity-90 focus-visible:ring-2 focus-visible:ring-sidebar-ring selected:bg-sidebar-accent motion-reduce:transition-none"
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
+      selected={selected()}
+      onPress={() => {
+        if (typeof props.onPress === "function") props.onPress();
+      }}
+    >
+      {props.dot !== false ? (
+        <View
+          class={`size-2 shrink-0 rounded-full ${
+            selected() ? "bg-sidebar-primary" : "bg-muted-foreground"
+          }`}
+        />
+      ) : null}
+      <Text
+        class={`flex-1 text-sm ${
+          selected()
+            ? "font-medium text-sidebar-accent-foreground"
+            : "text-sidebar-foreground"
+        }`}
+      >
+        {props.label}
+      </Text>
+    </BaseButton>
+  );
+}
+
+/** Small tokenized pill used for badges and metadata. */
+export function LabBadge(props: {
+  label: string;
+  tone?: "muted" | "primary";
+}): JSX.Element {
+  const tone = (): "muted" | "primary" => props.tone ?? "muted";
+  return (
+    <View
+      class={`rounded-full px-2 py-0.5 ${
+        tone() === "primary"
+          ? "bg-primary text-primary-foreground"
+          : "bg-muted text-muted-foreground"
+      }`}
+    >
+      <Text
+        class={`text-xs font-medium ${
+          tone() === "primary" ? "text-primary-foreground" : "text-muted-foreground"
+        }`}
+      >
+        {props.label}
+      </Text>
+    </View>
   );
 }
 
@@ -104,6 +175,27 @@ export function LabListButton(props: {
         <Text class="text-xs text-muted-foreground">{props.detail ?? ""}</Text>
       </View>
     </BaseButton>
+  );
+}
+
+/** Compact search field for the sidebar. */
+export function LabSearchField(props: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  accessibilityLabel?: string;
+  testID?: string;
+}): JSX.Element {
+  return (
+    <BaseInput
+      testID={props.testID}
+      role="textbox"
+      class="min-h-11 md:min-h-8 w-full rounded-(--radius) border border-input bg-background px-2.5 py-1.5 text-sm text-foreground transition-colors duration-150 ease-out placeholder:text-muted-foreground hover:border-ring focus:border-ring focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+      accessibilityLabel={props.accessibilityLabel ?? "Search"}
+      value={props.value}
+      placeholder={props.placeholder ?? "Search…"}
+      onChange={(event) => props.onChange(event.value)}
+    />
   );
 }
 
