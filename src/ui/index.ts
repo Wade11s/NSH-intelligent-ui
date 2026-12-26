@@ -45,3 +45,20 @@ export * from "./specs-display";
 
 // Canvas command recorder helpers and types (SPEC §5.0).
 export * from "./canvas-recorder";
+
+// Control helpers for host implementations and theme-ecosystem wrappers.
+export {
+  asBoolean,
+  asNumber,
+  asString,
+  callAction,
+  createControlValue,
+  emitChange,
+  formatSliderValue,
+  isBusy,
+  isDisabled,
+  labelOf,
+  normalizeOptions,
+  type ControlProps,
+  type ControlValue,
+} from "./controls-shared";

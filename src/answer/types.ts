@@ -9,6 +9,7 @@ import type { Diagnostic, DiagnosticCode } from "../protocol/diagnostics";
 import type { ActionEvent, ActionTool } from "../expr/action";
 import type { LogicBudgetOptions } from "../logic/budget";
 import type { AnswerStore } from "../store/answer-store";
+import type { AnswerThemeAdapter } from "../theme";
 
 /** Host tool used by client `source`/`call` actions (SPEC §3.6). */
 export type ToolFn = ActionTool;
@@ -76,6 +77,12 @@ export interface IntelligentAnswerProps {
   store?: AnswerStore;
   /** Host component implementations / registrations keyed by PascalCase name. */
   components?: ComponentsInput;
+  /**
+   * Optional NSH theme ecosystem adapter. Its component overrides apply below
+   * the host `components` map; apply its token layer with
+   * `resolveAnswerTheme()` / `setTheme()` or merge into `nsh.json`.
+   */
+  themeAdapter?: AnswerThemeAdapter;
   /** Client-side tools for `call(...)` actions and future client sources. */
   tools?: Record<string, ToolFn>;
   /**
