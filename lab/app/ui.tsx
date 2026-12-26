@@ -16,7 +16,7 @@ export type LabButtonTone = "primary" | "secondary" | "ghost" | "destructive";
 const BUTTON_BASE =
   "min-h-11 flex-row items-center justify-center gap-2 rounded-(--radius) px-3 py-2 text-sm font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
 const BUTTON_BASE_SM =
-  "min-h-8 flex-row items-center justify-center gap-1.5 rounded-(--radius) px-2.5 py-1 text-xs font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
+  "min-h-11 md:min-h-8 flex-row items-center justify-center gap-1.5 rounded-(--radius) px-2.5 py-1 text-xs font-medium transition-all duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100";
 
 function buttonClass(tone: LabButtonTone, size: "sm" | "md"): string {
   const base = size === "sm" ? BUTTON_BASE_SM : BUTTON_BASE;
@@ -95,7 +95,7 @@ export function LabNavItem(props: {
   return (
     <BaseButton
       testID={props.testID}
-      class="min-h-9 w-full flex-row items-center gap-2 rounded-(--radius) px-2.5 py-1.5 transition-colors duration-150 ease-out hover:bg-sidebar-accent active:opacity-90 focus-visible:ring-2 focus-visible:ring-sidebar-ring selected:bg-sidebar-accent motion-reduce:transition-none"
+      class="min-h-11 md:min-h-9 w-full flex-row items-center gap-2 rounded-(--radius) px-2.5 py-1.5 transition-colors duration-150 ease-out hover:bg-sidebar-accent active:opacity-90 focus-visible:ring-2 focus-visible:ring-sidebar-ring selected:bg-sidebar-accent motion-reduce:transition-none"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       selected={selected()}
       onPress={() => {
@@ -190,7 +190,7 @@ export function LabSearchField(props: {
     <BaseInput
       testID={props.testID}
       role="textbox"
-      class="min-h-8 w-full rounded-(--radius) border border-input bg-background px-2.5 py-1.5 text-sm text-foreground transition-colors duration-150 ease-out placeholder:text-muted-foreground hover:border-ring focus:border-ring focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+      class="min-h-11 md:min-h-8 w-full rounded-(--radius) border border-input bg-background px-2.5 py-1.5 text-sm text-foreground transition-colors duration-150 ease-out placeholder:text-muted-foreground hover:border-ring focus:border-ring focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       accessibilityLabel={props.accessibilityLabel ?? "Search"}
       value={props.value}
       placeholder={props.placeholder ?? "Search…"}
