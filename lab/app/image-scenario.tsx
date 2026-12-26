@@ -60,7 +60,7 @@ export function imageIdForQuery(query: string): string {
  */
 export function buildImageScenarioPrompt(query: string): string {
   const trimmed = query.trim().length > 0 ? query.trim() : "Eiffel Tower";
-  return `Find me an image of ${trimmed} and tell me a bit about it.`;
+  return `Find me an image of ${trimmed} and tell me its history and significance in detail.`;
 }
 
 export interface ImageScenarioPanelProps {

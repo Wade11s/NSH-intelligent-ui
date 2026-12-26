@@ -13,7 +13,7 @@ import { labComponentSpecs } from "./specs";
 export const LAB_PROMPT_TOOLS: PromptToolsInput = {
   "weather.forecast": {
     description:
-      "Fetch current weather for one or more cities (gateway server-side tool). Returns city, temperatureC, value (alias of temperatureC), temperatureF, windKmh, humidity, weatherCode, highC, lowC and unit. Use as the source for a WeatherCard or a source-bound Stat/Card when the user asks about current weather.",
+      "Fetch current weather for one or more cities (gateway server-side tool). Returns city, temperatureC, value (alias of temperatureC), temperatureF, windKmh, humidity, weatherCode, highC, lowC and unit. Use as the source for a WeatherCard (single city) or source-bound Stat/Card (comparisons and individual fields) when the user asks about current weather.",
     args: {
       city: "string (city name, e.g. Seattle)",
       cities: "string[] (optional multi-city)",
@@ -40,8 +40,9 @@ export const LAB_PROMPT_TOOLS: PromptToolsInput = {
 /** One general host-level guidance block (applies to every scenario). */
 const LAB_HOST_GUIDANCE = [
   "Host rendering guidance:",
-  "- When a registered tool can answer the user's need with live data, prefer rendering the matching component sourced from that tool instead of prose alone (for example a WeatherCard or source-bound Stat/Card for weather, a Chart for pace history, and an Image for image searches).",
+  "- When a registered tool can answer the user's need with live data, prefer rendering the matching component sourced from that tool instead of prose alone (for example WeatherCard for a single city's current weather, source-bound Stat/Card for multi-city comparisons, a Chart for pace history, and an Image for image searches).",
   "- When the user wants an adjustable value, calculation, form, comparison or custom diagram/simulation, prefer an interactive component or Box/Text/Canvas with a bounded logic block over static prose.",
+  "- For live data or image requests, place the source-backed component early and continue with useful explanation or context while the answer streams so tool results can arrive before the answer ends.",
   "- Keep plain Markdown for chit-chat, greetings and simple explanations that do not benefit from UI.",
 ].join("\n");
 

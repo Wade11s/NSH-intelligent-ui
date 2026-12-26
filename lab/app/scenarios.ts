@@ -142,7 +142,8 @@ function submitQuiz() {
     category: "core",
     description:
       "Image source component right after a heading with prose after it for early-trigger lead time.",
-    prompt: "Find me an image of the Eiffel Tower and tell me about it.",
+    prompt:
+      "Find me an image of the Eiffel Tower and tell me its history in detail — how it was built, what it was for, and why it matters today.",
     demoReasoning:
       "The image tag closes immediately after the heading, which lets the host source scheduler resolve it while several sentences of prose continue.",
     demoResponse: `# Eiffel Tower
@@ -198,7 +199,8 @@ function advanceSunset() {
     category: "domain",
     description:
       "Host-registered WeatherCard domain component reading source data.",
-    prompt: "How's the weather in Seattle right now?",
+    prompt:
+      "How's the weather in Seattle right now? I'd like the current conditions and what it feels like outside.",
     demoReasoning:
       "WeatherCard is registered by the host and reads its data slot when literal temperature props are absent.",
     demoResponse: `The host domain component shows current conditions for Seattle.

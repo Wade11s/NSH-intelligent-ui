@@ -347,7 +347,9 @@ test("L1 scenario-6 prompt is natural and the shared host prompt covers image.se
   const scenario = scenarioById("image-search");
   expect(scenario).toBeDefined();
   const prompt = scenario!.prompt;
-  expect(prompt).toBe("Find me an image of the Eiffel Tower and tell me about it.");
+  expect(prompt).toBe(
+    "Find me an image of the Eiffel Tower and tell me its history in detail — how it was built, what it was for, and why it matters today.",
+  );
   expect(prompt).not.toMatch(/<\/?[A-Z][A-Za-z0-9]*/);
   expect(prompt).not.toContain("IMMEDIATELY");
   expect(prompt).not.toContain("NO paragraph before it");
@@ -376,6 +378,7 @@ test("L1 scenario-6 prompt is natural and the shared host prompt covers image.se
   expect(system).toContain("source of an Image component");
   expect(system).toContain("{ src, url, alt, results }");
   expect(system).toContain("Host rendering guidance:");
+  expect(system).toContain("so tool results can arrive before the answer ends");
   expect(system).not.toContain("NO paragraph before it");
   expect(system).not.toContain("not q");
 
@@ -387,7 +390,9 @@ test("L1 scenario-6 prompt is natural and the shared host prompt covers image.se
   expect(messages[0].content).not.toContain("IMMEDIATELY");
 
   const built = buildImageScenarioPrompt("Seattle skyline");
-  expect(built).toBe("Find me an image of Seattle skyline and tell me a bit about it.");
+  expect(built).toBe(
+    "Find me an image of Seattle skyline and tell me its history and significance in detail.",
+  );
   expect(built).not.toContain("<Image");
   expect(built).not.toContain("id=");
   expect(built).not.toContain("args=");

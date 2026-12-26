@@ -14,11 +14,15 @@ others.
 > below remain as recorded with the earlier explicit prompts.
 >
 > **Post-change real-model check (2026-12-27):** sending the natural prompts
-> with the shared host system prompt to the local gateway (Kimi K3.2 Flash)
-> still produced weather UI without prompt-level syntax — `How's the weather
-> in Seattle right now?` emitted a `Card` with source-bound `Stat`s and patched
-> them via `weather.forecast`; the Seattle/Portland comparison emitted a `Row`
-> with two `Card`s and multiple source-bound `Stat`s (9 patches).
+> with the shared host system prompt to the local gateway still produced the
+> intended UI without prompt-level syntax — single-city weather emitted a
+> `WeatherCard` plus source-bound `Stat`s and patched them via
+> `weather.forecast`; the Seattle/Portland comparison emitted a `Row` with two
+> `Card`s (WeatherCard + high/low Stats) and patched before done; bagel scaling
+> emitted a bound `Slider` + logic functions + derived Stats; the image request
+> (`…tell me its history in detail…`) emitted an `Image` sourced from
+> `image.search` and received its patch before `answer.done` on Kimi, DeepSeek
+> and GLM.
 
 ## Overview
 
@@ -80,15 +84,19 @@ Selecting **Image search early trigger** in the lab sidebar renders a dedicated
 
 ### Prompt guidance
 
-The current `image-search` scenario prompt is a natural request: `Find me an
-image of the Eiffel Tower and tell me about it.` The dedicated panel's
-`buildImageScenarioPrompt(query)` similarly asks `Find me an image of <query>
-and tell me a bit about it.` (presets: `Eiffel Tower`, `Seattle skyline`).
-Component choice comes from the shared host system prompt: registered specs
-(including `Image` with `source` support) and `LAB_PROMPT_TOOLS["image.search"]`
-metadata describing the simple `query` arg and `{ src, url, alt, results }`
-return shape (allowlisted https URL). No scenario-specific syntax, placement or
-trailing-length guidance is sent with the prompt.
+The current `image-search` scenario prompt is a natural request for an image
+and a detailed explanation: `Find me an image of the Eiffel Tower and tell me
+its history in detail — how it was built, what it was for, and why it matters
+today.` The dedicated panel's `buildImageScenarioPrompt(query)` asks `Find me
+an image of <query> and tell me its history and significance in detail.`
+(presets: `Eiffel Tower`, `Seattle skyline`). Component choice comes from the
+shared host system prompt: registered specs (including `Image` with `source`
+support), `LAB_PROMPT_TOOLS["image.search"]` metadata describing the simple
+`query` arg and `{ src, url, alt, results }` return shape (allowlisted https
+URL), and the general guidance to continue with explanation after a
+source-backed component so tool results can arrive before the answer ends. No
+scenario-specific syntax, placement or trailing-length guidance is sent with
+the prompt.
 
 Historical measurement note: the earlier explicit prompt asked for 12–14
 trailing sentences (~200+ words) because a short 5–8 sentence prompt let the
