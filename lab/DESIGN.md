@@ -4,6 +4,10 @@ Design, accessibility and motion notes for the built-in `answer-ui` library
 (SPEC §6). The QA evidence matrix lives in `lab-artifacts/qa/` (gitignored) and
 is summarized in [docs/qa/checklist.md](../docs/qa/checklist.md).
 
+## Lab theme
+
+The lab host declares its own semantic theme in `lab/nsh.json` (`cssVars.theme/light/dark`): graphite surfaces, a single citrus-lime accent in dark mode, a deep green accent in light mode, and a 12pt card/control radius. Light mode uses warm off-white backgrounds with white cards; dark mode uses graphite cards on a darker canvas with a distinct sidebar surface. Presentation code still consumes semantic tokens only (`bg-background`, `bg-card`, `bg-sidebar`, `text-foreground`, `text-muted-foreground`, `bg-primary`, `border-border`, `ring-ring`, `chart-1`…`chart-5`); raw colors exist only in the theme definition.
+
 ## Tokens and typography
 
 All built-in components consume NSH semantic theme tokens only. Presentation
@@ -157,7 +161,13 @@ No sound is used by the built-in library.
   desktop 1100×900 / phone 390×844, plus four focus-visible captures and four
   checked-state captures); `scripts/qa-index.mjs` builds
   `lab-artifacts/qa/index.json` from those PNGs (file/harness/state/viewport/
-  scheme/bytes/size entries). The lab manifest declares no filesystem
+  scheme/bytes/size entries).
+- The lab Showcase (`lab/App.tsx`, default view) is covered by
+  `lab/showcase.test.tsx`: `checkAnswer` validity of the curated `iui/1` source
+  (zero errors/warnings), live control interaction (`Advance time`), workspace
+  switch to Chat host + scenario selection, and a 390px phone layout check.
+  `nsh test showcase.test.tsx --target web --headless` captures
+  `lab-showcase-light.png` / `lab-showcase-dark.png` in `docs/qa/screens/`. The lab manifest declares no filesystem
   capability (`fs` is absent), no model/tool keys, and only the network hosts
   needed by its gateway/Open-Meteo/image allowlist; the library itself adds no
   capability requirements.
@@ -183,5 +193,10 @@ for loading only) and gates every transition with reduced-motion classes.
 | Conversation streaming | New text / components | No entrance animation per delta; `TextView` streaming caret and block-preserving updates; List maintains scroll position | — | n/a (streaming) | `lab-host.test.tsx` streaming, Stop, Retry, recycling tests |
 | `WeatherCard` / `Stat` / `Image` loading | Skeleton / loading state | Native pulse | `loading` pulse | `motion-reduce:animate-none` | `lab-host.test.tsx` WeatherCard real-shape patch and image allowlist tests; `nsh build` 0 warnings |
 | Focus rings on all lab controls | Keyboard focus | Immediate `focus-visible:ring-2 ring-ring` (`boxShadow`), no transition | — | n/a (focus must be immediate) | `lab-host.test.tsx` Tab focus-ring keyboard test |
+| `LabNavItem` (workspace + scenario sidebar) | Hover / selected | `transition-colors` + `hover:bg-sidebar-accent` / `selected:bg-sidebar-accent` | `fast` 150 ms ease-out | `motion-reduce:transition-none` | `lab-host.test.tsx` scenario selection/keyboard test; `showcase.test.tsx` workspace switch; `lab-showcase-*.png` |
+| `LabSearchField` (sidebar scenario search) | Hover / focus | `transition-colors` + border/ring change | `fast` 150 ms ease-out | `motion-reduce:transition-none` | `showcase.test.tsx`; `nsh build` 0 warnings |
+| Workspace view switch (`Showcase` ↔ `Chat host`) | Mount / unmount | None: views swap immediately so scroll position, focus and streaming rows stay deterministic | — | n/a (instant) | `showcase.test.tsx` showcase → chat host + scenario selection; `lab-host.test.tsx` |
+| Showcase hero / KPI cards | Static content | None: content is immediately available; no entrance animation | — | n/a | `showcase.test.tsx` source validation + screenshots; `lab-showcase-*.png` |
+| Showcase interactive demos (Quiz form, Bagel scaling, Canvas sunset, Chart/Diff/Progress) | Control interaction / state changes | Reuses the built-in library motion inventory above (Slider drag, Switch/Checkbox/Button transitions, Canvas reactive redraw) | `fast` 150 ms ease-out / library tokens | Library `motion-reduce:*` gates | `showcase.test.tsx` live `Advance time` state change; `lab/showcase.test.tsx` source checkAnswer validity |
 
 No sound is used by the lab host shell.

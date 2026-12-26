@@ -42,6 +42,7 @@ import {
   scenarioById,
 } from "./scenarios";
 import { SessionManager } from "./session-manager";
+import { ShowcaseScreen } from "./showcase";
 import { labComponentSpecs } from "./specs";
 import {
   defaultFetch,
@@ -51,11 +52,13 @@ import {
   streamAnswerFromGateway,
   type FetchLike,
 } from "./transport";
-import type { LabMode, LabScenario } from "./types";
+import type { LabMode, LabScenario, LabView, ScenarioCategory } from "./types";
 import { errorMessage } from "./util";
 import {
+  LabBadge,
   LabButton,
-  LabListButton,
+  LabNavItem,
+  LabSearchField,
   LabSelectField,
   LabTextField,
 } from "./ui";
@@ -73,6 +76,8 @@ export interface ChatScreenProps {
   directTools?: Record<string, ActionTool>;
   /** Disable the automatic /models request at startup (tests). */
   autoLoadModels?: boolean;
+  /** Initial workspace view (defaults to the chat host for test harnesses). */
+  initialView?: LabView;
 }
 
 /** Create a SessionManager wired with the lab client tools + Direct scheduler. */
@@ -118,6 +123,8 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   const selectedScenarioId = signal<string | null>(
     props.initialScenarioId ?? null,
   );
+  const view = signal<LabView>(props.initialView ?? "chat");
+  const scenarioQuery = signal("");
   const draft = signal("");
   const sidebarDesktop = signal(true);
   const sidebarNarrow = signal(false);
@@ -209,6 +216,31 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
   };
 
   const selectedScenario = computed(() => scenarioById(selectedScenarioId()));
+  const scenarioGroups = computed(() => {
+    const query = scenarioQuery().trim().toLowerCase();
+    const filtered = LAB_SCENARIOS.filter((scenario) => {
+      if (query.length === 0) return true;
+      return (
+        scenario.title.toLowerCase().includes(query) ||
+        scenario.description.toLowerCase().includes(query) ||
+        scenario.category.toLowerCase().includes(query)
+      );
+    });
+    const order: Array<{ category: ScenarioCategory; label: string }> = [
+      { category: "core", label: "Core" },
+      { category: "form", label: "Form" },
+      { category: "conversation", label: "Conversation" },
+      { category: "domain", label: "Domain" },
+      { category: "failure", label: "Failure presets" },
+    ];
+    return order
+      .map((entry) => ({
+        category: entry.category,
+        label: entry.label,
+        items: filtered.filter((scenario) => scenario.category === entry.category),
+      }))
+      .filter((group) => group.items.length > 0);
+  });
   const modelsItems = computed(() =>
     models().map((id) => ({ value: id, title: id })),
   );
@@ -333,6 +365,7 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     draft.set(scenario.prompt);
     if (scenario.id === "image-search") imageQuery.set("Eiffel Tower");
     lastError.set(null);
+    view.set("chat");
   };
 
   const streaming = computed(() => {
@@ -556,224 +589,364 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     <View testID="lab-root" class="flex-1 bg-background">
       <View
         testID="lab-header"
-        class="w-full gap-2 border-b border-border bg-card px-4 py-2"
+        class="w-full gap-2 border-b border-border bg-card px-3 py-2"
       >
         <View class="w-full flex-row flex-wrap items-center gap-2">
           <LabButton
             label="Scenarios"
             accessibilityLabel="Toggle scenarios"
             tone="secondary"
+            size="sm"
             expanded={sidebarShown()}
             onPress={toggleSidebar}
           />
-          <Text class="text-base font-semibold text-foreground">
-            Intelligent UI Lab
-          </Text>
-          <View class="rounded-full bg-muted px-2 py-0.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {`Protocol ${PROTOCOL_VERSION}`}
+          <View class="flex-row items-center gap-1.5">
+            <If when={!sidebarShown()}>
+              <Text class="text-sm font-semibold text-foreground">
+                Intelligent UI Lab
+              </Text>
+              <Text class="text-xs text-muted-foreground">/</Text>
+            </If>
+            <If when={sidebarShown()}>
+              <Text class="text-xs text-muted-foreground">Lab</Text>
+              <Text class="text-xs text-muted-foreground">/</Text>
+            </If>
+            <Text class="text-sm font-semibold text-foreground">
+              {view() === "showcase"
+                ? "Showcase"
+                : selectedScenario()?.title ?? "Chat host"}
             </Text>
+            <If when={!sidebarShown()}>
+              <LabBadge label={`Protocol ${PROTOCOL_VERSION}`} />
+            </If>
           </View>
           <View class="flex-1" />
-          <LabButton
-            label="Gateway"
-            accessibilityLabel="Gateway mode"
-            tone={mode() === "gateway" ? "primary" : "secondary"}
-            selected={mode() === "gateway"}
-            onPress={() => mode.set("gateway")}
-          />
-          <LabButton
-            label="Direct"
-            accessibilityLabel="Direct mode"
-            tone={mode() === "direct" ? "primary" : "secondary"}
-            selected={mode() === "direct"}
-            onPress={() => mode.set("direct")}
-          />
+          <If when={view() === "showcase"}>
+            <LabBadge label="Live showcase" tone="primary" />
+          </If>
+          <If when={view() === "chat"}>
+            <View class="flex-row items-center gap-1.5">
+              <LabButton
+                label="Gateway"
+                accessibilityLabel="Gateway mode"
+                tone={mode() === "gateway" ? "primary" : "secondary"}
+                size="sm"
+                selected={mode() === "gateway"}
+                onPress={() => mode.set("gateway")}
+              />
+              <LabButton
+                label="Direct"
+                accessibilityLabel="Direct mode"
+                tone={mode() === "direct" ? "primary" : "secondary"}
+                size="sm"
+                selected={mode() === "direct"}
+                onPress={() => mode.set("direct")}
+              />
+              <LabButton
+                label="Debug"
+                accessibilityLabel="Debug drawer"
+                tone={debugOpen() ? "primary" : "secondary"}
+                size="sm"
+                selected={debugOpen()}
+                expanded={debugOpen()}
+                onPress={() => debugOpen.update((value) => !value)}
+              />
+            </View>
+          </If>
           <LabButton
             label={themeLabel()}
             accessibilityLabel="Toggle theme"
             tone="secondary"
+            size="sm"
             onPress={toggleTheme}
           />
-          <LabButton
-            label="Debug"
-            accessibilityLabel="Debug drawer"
-            tone={debugOpen() ? "primary" : "secondary"}
-            selected={debugOpen()}
-            expanded={debugOpen()}
-            onPress={() => debugOpen.update((value) => !value)}
-          />
         </View>
-        <View class="w-full flex-row flex-wrap items-end gap-2">
-          <View style={{ width: 240 }}>
-            <LabTextField
-              label="Gateway URL"
-              accessibilityLabel="Gateway URL"
-              value={gatewayUrl()}
-              placeholder={DEFAULT_GATEWAY_URL}
-              onChange={(value) => gatewayUrl.set(value)}
+        <If when={view() === "chat"}>
+          <View class="w-full flex-row flex-wrap items-end gap-2">
+            <View style={{ width: 240 }}>
+              <LabTextField
+                label="Gateway URL"
+                accessibilityLabel="Gateway URL"
+                value={gatewayUrl()}
+                placeholder={DEFAULT_GATEWAY_URL}
+                onChange={(value) => gatewayUrl.set(value)}
+              />
+            </View>
+            <View style={{ width: 260 }}>
+              <LabSelectField
+                label="Model"
+                accessibilityLabel="Model"
+                value={selectedModel()}
+                items={modelsItems()}
+                onChange={(value) => selectedModel.set(value)}
+              />
+            </View>
+            <LabButton
+              label="Refresh"
+              accessibilityLabel="Refresh models"
+              tone="secondary"
+              size="sm"
+              disabled={mode() !== "gateway" || modelsLoading()}
+              onPress={() => {
+                void loadModelsFor();
+              }}
             />
+            <View class="gap-0.5 pb-1">
+              <Text class="text-xs font-medium text-foreground">
+                {`Models: ${models().length}`}
+              </Text>
+              <Text class="text-xs text-muted-foreground">{modelsStatus()}</Text>
+            </View>
           </View>
-          <View style={{ width: 260 }}>
-            <LabSelectField
-              label="Model"
-              accessibilityLabel="Model"
-              value={selectedModel()}
-              items={modelsItems()}
-              onChange={(value) => selectedModel.set(value)}
-            />
-          </View>
-          <LabButton
-            label="Refresh"
-            accessibilityLabel="Refresh models"
-            tone="secondary"
-            disabled={mode() !== "gateway" || modelsLoading()}
-            onPress={() => {
-              void loadModelsFor();
-            }}
-          />
-          <View class="gap-0.5">
-            <Text class="text-xs font-medium text-foreground">
-              {`Models: ${models().length}`}
-            </Text>
-            <Text class="text-xs text-muted-foreground">{modelsStatus()}</Text>
-          </View>
-        </View>
+        </If>
       </View>
 
       <View testID="lab-main" class="flex-1 w-full flex-row">
         <If when={sidebarShown()}>
           <View
             testID="lab-sidebar"
-            class="w-60 shrink-0 border-r border-border bg-card"
+            class="w-60 shrink-0 border-r border-sidebar-border bg-sidebar"
           >
-            <View class="w-full gap-0.5 border-b border-border px-3 py-2">
-              <Text class="text-sm font-semibold text-foreground">Scenarios</Text>
-              <Text class="text-xs text-muted-foreground">
-                Pick a golden prompt or failure preset
-              </Text>
+            <View class="w-full border-b border-sidebar-border px-3 py-3">
+              <View class="w-full flex-row items-center gap-2">
+                <View class="size-7 items-center justify-center rounded-(--radius) bg-primary">
+                  <Text class="text-xs font-bold text-primary-foreground">IU</Text>
+                </View>
+                <View class="flex-1 gap-0.5">
+                  <Text class="text-sm font-semibold text-sidebar-foreground">
+                    Intelligent UI Lab
+                  </Text>
+                  <Text class="text-xs text-muted-foreground">
+                    {`Protocol ${PROTOCOL_VERSION}`}
+                  </Text>
+                </View>
+              </View>
             </View>
             <Scroll class="flex-1">
-              <View class="w-full gap-1 p-2">
-                <Each of={LAB_SCENARIOS} key={(scenario) => scenario.id}>
-                  {(scenario) => (
-                    <LabListButton
-                      label={scenario().title}
-                      detail={scenario().description}
-                      category={scenario().category}
-                      accessibilityLabel={`Scenario: ${scenario().title}`}
-                      selected={selectedScenarioId() === scenario().id}
-                      onPress={() => selectScenario(scenario())}
+              <View class="w-full gap-2 p-2">
+                <View class="w-full gap-0.5">
+                  <Text class="px-2 py-1 text-xs font-medium text-muted-foreground">
+                    Workspace
+                  </Text>
+                  <LabNavItem
+                    label="Showcase"
+                    accessibilityLabel="Showcase view"
+                    selected={view() === "showcase"}
+                    onPress={() => view.set("showcase")}
+                  />
+                  <LabNavItem
+                    label="Chat host"
+                    accessibilityLabel="Chat host view"
+                    selected={view() === "chat"}
+                    onPress={() => view.set("chat")}
+                  />
+                </View>
+                <View class="w-full gap-0.5 border-t border-sidebar-border pt-2">
+                  <Text class="px-2 py-1 text-xs font-medium text-muted-foreground">
+                    Scenarios
+                  </Text>
+                  <View class="px-1 pb-1">
+                    <LabSearchField
+                      value={scenarioQuery()}
+                      onChange={(value) => scenarioQuery.set(value)}
+                      placeholder="Search scenarios…"
+                      accessibilityLabel="Search scenarios"
                     />
-                  )}
-                </Each>
+                  </View>
+                  <If when={scenarioGroups().length === 0}>
+                    <Text class="px-2 py-1 text-xs text-muted-foreground">
+                      No scenarios match.
+                    </Text>
+                  </If>
+                  <Each of={scenarioGroups()} key={(group) => group.category}>
+                    {(group) => (
+                      <View class="w-full gap-0.5">
+                        <Text class="px-2 pt-1 text-xs font-medium text-muted-foreground">
+                          {group().label}
+                        </Text>
+                        <Each of={group().items} key={(scenario) => scenario.id}>
+                          {(scenario) => (
+                            <LabNavItem
+                              label={scenario().title}
+                              accessibilityLabel={`Scenario: ${scenario().title}`}
+                              selected={
+                                view() === "chat" &&
+                                selectedScenarioId() === scenario().id
+                              }
+                              onPress={() => selectScenario(scenario())}
+                            />
+                          )}
+                        </Each>
+                      </View>
+                    )}
+                  </Each>
+                </View>
               </View>
             </Scroll>
+            <View class="w-full gap-0.5 border-t border-sidebar-border px-3 py-2">
+              <Text class="text-xs font-medium text-sidebar-foreground">
+                iui/1 · 16 built-ins
+              </Text>
+              <Text class="text-xs text-muted-foreground">
+                No eval · AST-interpreted · token-only
+              </Text>
+            </View>
           </View>
         </If>
 
         <View testID="lab-center" class="flex-1 bg-background">
-          <If when={selectedScenarioId() === "image-search"}>
-            <ImageScenarioPanel
-              manager={manager}
-              messageId={imageMessageId}
-              entries={imageTimelineEntries}
-              allowedHosts={LAB_ALLOWED_IMAGE_HOSTS}
-              mode={mode}
-              query={imageQuery}
-              onQueryChange={(value) => imageQuery.set(value)}
-              onRun={() => {
-                void sendPrompt(buildImageScenarioPrompt(imageQuery()));
-              }}
-              onStop={stopActive}
-              streaming={streaming}
-              onOpenDebug={() => debugOpen.set(true)}
-              startedAt={(id) =>
-                id !== null ? messageStartedAt.get(id) : undefined
-              }
-            />
+          <If when={view() === "showcase"}>
+            <ShowcaseScreen onOpenChat={() => view.set("chat")} />
           </If>
-          <List
-            each={manager.messages()}
-            keyExtractor={(message) => message.id}
-            estimatedItemSize={160}
-            initialScrollAtEnd
-            maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 80 }}
-            testID="conversation"
-            class="flex-1"
-            contentClass="gap-3 p-4"
-            empty={
-              <View class="w-full items-center justify-center gap-2 p-6">
-                <Text class="text-sm font-medium text-foreground">
-                  Start a conversation
-                </Text>
-                <Text class="text-xs text-muted-foreground">
-                  Choose a scenario on the left or type a prompt below, then press Send.
-                </Text>
-              </View>
-            }
-          >
-            {(message) => (
-              <ConversationRow
-                message={message}
+          <If when={view() === "chat"}>
+            <If when={selectedScenarioId() === "image-search"}>
+              <ImageScenarioPanel
                 manager={manager}
+                messageId={imageMessageId}
+                entries={imageTimelineEntries}
+                allowedHosts={LAB_ALLOWED_IMAGE_HOSTS}
                 mode={mode}
-                tools={clientTools}
-                expandedReasoning={reasoningExpanded}
-                onToggleReasoning={toggleReasoning}
-                onInspect={inspectMessage}
-              />
-            )}
-          </List>
-
-          <View class="w-full gap-2 border-t border-border bg-card p-3">
-            <LabTextField
-              label="Prompt"
-              accessibilityLabel="Prompt"
-              value={draft()}
-              placeholder="Type a prompt or choose a scenario…"
-              multiline
-              onChange={(value) => draft.set(value)}
-            />
-            <View class="w-full flex-row flex-wrap items-center gap-2">
-              <LabButton
-                label="Send"
-                accessibilityLabel="Send"
-                tone="primary"
-                disabled={!canSend()}
-                onPress={() => {
-                  void sendPrompt();
+                query={imageQuery}
+                onQueryChange={(value) => imageQuery.set(value)}
+                onRun={() => {
+                  void sendPrompt(buildImageScenarioPrompt(imageQuery()));
                 }}
+                onStop={stopActive}
+                streaming={streaming}
+                onOpenDebug={() => debugOpen.set(true)}
+                startedAt={(id) =>
+                  id !== null ? messageStartedAt.get(id) : undefined
+                }
               />
-              <LabButton
-                label="Stop"
-                accessibilityLabel="Stop"
-                tone="secondary"
-                disabled={!streaming()}
-                onPress={stopActive}
-              />
-              <LabButton
-                label="Retry"
-                accessibilityLabel="Retry"
-                tone="secondary"
-                disabled={!canRetry()}
-                onPress={retryLast}
-              />
-              <Text class="text-xs text-muted-foreground">
-                {streaming()
-                  ? "Streaming…"
-                  : mode() === "direct"
-                    ? "Direct demo mode"
-                    : "Gateway mode"}
-              </Text>
-            </View>
-            <If when={lastError() !== null}>
-              <Text class="text-xs text-destructive">{lastError() ?? ""}</Text>
             </If>
-          </View>
+            <List
+              each={manager.messages()}
+              keyExtractor={(message) => message.id}
+              estimatedItemSize={160}
+              initialScrollAtEnd
+              maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 80 }}
+              testID="conversation"
+              class="flex-1"
+              contentClass="gap-3 p-4"
+              empty={
+                <View class="w-full items-center justify-center gap-3 p-8">
+                  <View class="size-10 items-center justify-center rounded-full bg-muted">
+                    <Text class="text-sm font-semibold text-muted-foreground">IU</Text>
+                  </View>
+                  <View class="items-center gap-1">
+                    <Text class="text-base font-semibold text-foreground">
+                      Start a conversation
+                    </Text>
+                    <Text class="text-xs text-muted-foreground">
+                      Choose a scenario on the left or type a prompt below, then press Send.
+                    </Text>
+                  </View>
+                  <View class="flex-row flex-wrap items-center justify-center gap-2">
+                    <LabButton
+                      label="Weather comparison"
+                      accessibilityLabel="Quick scenario: Two-city weather comparison"
+                      tone="secondary"
+                      size="sm"
+                      onPress={() => {
+                        const scenario = scenarioById("weather-compare");
+                        if (scenario !== undefined) selectScenario(scenario);
+                      }}
+                    />
+                    <LabButton
+                      label="Bagel scaling"
+                      accessibilityLabel="Quick scenario: Bagel recipe scaling"
+                      tone="secondary"
+                      size="sm"
+                      onPress={() => {
+                        const scenario = scenarioById("bagel-scaling");
+                        if (scenario !== undefined) selectScenario(scenario);
+                      }}
+                    />
+                    <LabButton
+                      label="Sunset simulator"
+                      accessibilityLabel="Quick scenario: Sunset simulator primitives"
+                      tone="secondary"
+                      size="sm"
+                      onPress={() => {
+                        const scenario = scenarioById("custom-primitive");
+                        if (scenario !== undefined) selectScenario(scenario);
+                      }}
+                    />
+                  </View>
+                </View>
+              }
+            >
+              {(message) => (
+                <ConversationRow
+                  message={message}
+                  manager={manager}
+                  mode={mode}
+                  tools={clientTools}
+                  expandedReasoning={reasoningExpanded}
+                  onToggleReasoning={toggleReasoning}
+                  onInspect={inspectMessage}
+                />
+              )}
+            </List>
+
+            <View class="w-full gap-2 border-t border-border bg-card p-3">
+              <LabTextField
+                label="Prompt"
+                accessibilityLabel="Prompt"
+                value={draft()}
+                placeholder="Type a prompt or choose a scenario…"
+                multiline
+                onChange={(value) => draft.set(value)}
+              />
+              <View class="w-full flex-row flex-wrap items-center gap-2">
+                <LabButton
+                  label="Send"
+                  accessibilityLabel="Send"
+                  tone="primary"
+                  disabled={!canSend()}
+                  onPress={() => {
+                    void sendPrompt();
+                  }}
+                />
+                <LabButton
+                  label="Stop"
+                  accessibilityLabel="Stop"
+                  tone="secondary"
+                  disabled={!streaming()}
+                  onPress={stopActive}
+                />
+                <LabButton
+                  label="Retry"
+                  accessibilityLabel="Retry"
+                  tone="secondary"
+                  disabled={!canRetry()}
+                  onPress={retryLast}
+                />
+                <View class="flex-row items-center gap-1.5 rounded-full bg-muted px-2 py-0.5">
+                  <View
+                    class={`size-2 rounded-full ${
+                      streaming()
+                        ? "bg-primary animate-pulse motion-reduce:animate-none"
+                        : "bg-muted-foreground"
+                    }`}
+                  />
+                  <Text class="text-xs text-muted-foreground">
+                    {streaming()
+                      ? "Streaming…"
+                      : mode() === "direct"
+                        ? "Direct demo mode"
+                        : "Gateway mode"}
+                  </Text>
+                </View>
+              </View>
+              <If when={lastError() !== null}>
+                <Text class="text-xs text-destructive">{lastError() ?? ""}</Text>
+              </If>
+            </View>
+          </If>
         </View>
 
-        <If when={debugOpen()}>
+        <If when={view() === "chat" && debugOpen()}>
           <View testID="lab-debug" class="w-80 shrink-0 border-l border-border bg-card">
             <DebugDrawer
               manager={manager}
