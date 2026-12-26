@@ -2,6 +2,7 @@ import { mount, Text, View } from "nsh";
 import { IntelligentAnswer } from "nsh-intelligent-ui";
 import { DEMO_ANSWER } from "./demo-answer";
 import { StockQuoteImpl, stockQuoteSpec } from "./host-components";
+import { hostDemoThemeAdapter } from "./theme-adapter";
 import { quoteTools } from "./host-tools";
 
 export function App() {
@@ -15,6 +16,7 @@ export function App() {
         components={{
           StockQuote: { spec: stockQuoteSpec, impl: StockQuoteImpl },
         }}
+        themeAdapter={hostDemoThemeAdapter}
         tools={quoteTools}
         allowInlineExpressions={true}
         allowLogic={true}

@@ -78,6 +78,7 @@ import {
   type StreamLexerSnapshot,
 } from "../stream/stream-lexer";
 import { builtinComponents } from "../ui/builtin-components";
+import { answerThemeComponents } from "../ui/theme";
 import { ChartImpl } from "../ui/chart";
 import type {
   AnswerSource,
@@ -1177,7 +1178,20 @@ function dispatchCustomNode(
 // ---------------------------------------------------------------------------
 
 export function IntelligentAnswer(props: IntelligentAnswerProps) {
-  const componentsInput = props.components;
+  // Theme adapter component overrides apply below explicit host components.
+  const themedComponents =
+    props.themeAdapter !== undefined
+      ? answerThemeComponents(props.themeAdapter)
+      : undefined;
+  const componentsInput =
+    themedComponents !== undefined
+      ? {
+          ...themedComponents,
+          ...(props.components !== undefined && props.components !== null
+            ? props.components
+            : {}),
+        }
+      : props.components;
   const allowInline = props.allowInlineExpressions !== false;
   const allowLogic = props.allowLogic !== false;
   const onEvent = props.onEvent;

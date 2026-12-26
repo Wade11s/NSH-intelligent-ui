@@ -126,13 +126,15 @@ NSH-intelligent-ui/
 | `nsh-intelligent-ui/prompt` | System prompt builder, `ComponentSpec` serialization, `checkAnswer` (pure) | TSX apps / Bun server / Workers |
 | `nsh-intelligent-ui/server` | Frame codec, StreamLexer reuse, scheduler helpers (only bundled if explicitly imported) | Bun / Node / Workers; never in the default client bundle |
 | `nsh-intelligent-ui/testkit` | Trace replay reader, test frame builders, fixture assertion helpers | `nsh test` files / Bun |
+| `nsh-intelligent-ui/theme` | Theme ecosystem adapter contract (pure TS, no `nsh` imports): token contract, `defineAnswerTheme`, `resolveAnswerTheme`, `mergeAnswerTheme`, missing-token checks | TSX apps / Bun tooling / tests |
+| `nsh-intelligent-ui/ui` | Built-in implementations/specs, Canvas recorder and control helpers, NSH-aware `answerThemeComponents` / `resolveAnswerThemeKit` | TSX apps |
 
 > Constraints: the default client entry MUST depend only on NSH native modules (`nsh`, `nsh/base`, `nsh/base/plot`) and standard JS; MUST NOT use npm packages or Node built-ins. `server/` may use Bun built-ins but is not a client dependency.
 
 ### 2.4 Dependencies and boundaries
 
 - **Dependencies**: `nsh >=0.10, <0.11`; `nsh/base` (TextView, Button, Slider, Switch, Input, Select, Checkbox, Progress, AlertDialog, DiffView, ...); `nsh/base/plot` (Chart implementation).
-- **Not depended on**: `nsh-longbridge`, `shadcn-nsh`, `nsh-extra`. Hosts using them can override built-in component implementations.
+- **Not depended on**: `nsh-longbridge`, `shadcn-nsh`, `nsh-extra`. Hosts using them can override built-in component implementations or integrate via the `nsh-intelligent-ui/theme` adapter (`docs/THEMES.md`), which maps any NSH theme token set to the answer-ui semantic contract without adding a dependency.
 - **Tested platforms (initial release)**: macOS desktop (AppKit) and Web browser. The library code SHOULD stay platform-neutral, but other targets are not claimed until verified.
 - **No NSH forks**: upstream NSH defects are reported/fixed via upstream PRs per NSH rules; this project adapts at the app/library layer only.
 
@@ -465,7 +467,7 @@ Primitives accept only token/enum props (never raw CSS, hex colors, or arbitrary
 
 ## 6. Design and Accessibility Contract
 
-1. **Theme**: use only NSH semantic tokens (`background`, `foreground`, `card`/`card-foreground`, `muted`/`muted-foreground`, `primary`/`primary-foreground`, `secondary`, `accent`, `border`, `input`, `ring`, `destructive`, `popover`/`popover-foreground`, `chart-1..5`, `radius`, `font-sans`/`font-mono`). **No raw hex/RGBA/palette classes** in component source; never let model `class` through. Data viz colors use `chart-*` tokens; data-carried colors are exempt. Primitives (`Box`, `Text`) accept only token/enum props; Canvas drawing commands accept theme token names only.
+1. **Theme**: use only NSH semantic tokens (`background`, `foreground`, `card`/`card-foreground`, `muted`/`muted-foreground`, `primary`/`primary-foreground`, `secondary`, `accent`, `border`, `input`, `ring`, `destructive`, `popover`/`popover-foreground`, `chart-1..5`, `radius`, `font-sans`/`font-mono`). **No raw hex/RGBA/palette classes** in component source; never let model `class` through. Data viz colors use `chart-*` tokens; data-carried colors are exempt. Primitives (`Box`, `Text`) accept only token/enum props; Canvas drawing commands accept theme token names only. Any NSH theme ecosystem (shadcn-nsh presets, nsh-longbridge, custom `nsh.json` themes) integrates through the pure `nsh-intelligent-ui/theme` adapter contract (`defineAnswerTheme` / `resolveAnswerTheme` / `mergeAnswerTheme`): required token coverage is checkable, host theme values win, and optional component overrides keep canonical specs (`docs/THEMES.md`).
 2. **Good defaults**: any built-in component looks coherent alone and in combination (spacing, radii, weight, borders from tokens/constants; typography aligned with `TextView` defaults: 15pt/25.5pt baseline). Rendering with zero props (besides required ones) MUST NOT crash.
 3. **State styles**: interactive controls MUST have `hover:` (desktop), `active:`, `focus-visible:` ring, `disabled:`.
 4. **Motion**: durations/easings tokenized; press feedback, expand/switch transitions, enter/exit; honor `reduceMotion()`; no perpetual looping animations except loading. Motion inventory lives in `lab/DESIGN.md` and is verified in the running app.
@@ -485,6 +487,7 @@ export interface IntelligentAnswerProps {
   streaming?: boolean;                      // default false; true while streaming
   store?: AnswerStore;                      // optional; created and disposed by the component if omitted; hosts MUST keep it by message id for list reuse
   components?: Record<string, ComponentImpl | ComponentRegistration>; // override built-ins / add components
+  themeAdapter?: AnswerThemeAdapter;        // ecosystem adapter: token contract + component overrides below `components`
   tools?: Record<string, ToolFn>;           // client-side source/call tools
   serverManaged?: boolean;                  // true: patches come from the server (auto-detected too)
   allowInlineExpressions?: boolean;         // default true

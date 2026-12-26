@@ -32,6 +32,9 @@ export {
 // implementations, per-group maps/specs and Canvas recorder helpers.
 export * from "./ui/index";
 
+// Theme ecosystem adapter interface (token contract + component overrides).
+export * from "./theme/index";
+
 // Host-gated HTML escape hatch (SPEC §4.2 rule 4, Future/M5). Never part of
 // the default builtinComponents() map or model prompt; hosts opt in.
 export {

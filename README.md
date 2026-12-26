@@ -18,6 +18,7 @@ A **Generative UI protocol and runtime** for Native Shell (NSH): render a model'
 ## Docs
 
 - [docs/SPEC.md](docs/SPEC.md) — full protocol, architecture, security model, component list, host API, real test environment, definition of done
+- [docs/THEMES.md](docs/THEMES.md) — theme ecosystem adapter contract (token mapping, `defineAnswerTheme`, `resolveAnswerTheme`, component overrides)
 - [GLOSSARY.md](GLOSSARY.md) — domain glossary
 - [GitHub Issues](https://github.com/Wade11s/NSH-intelligent-ui/issues) — milestones and 31 executable sub-issues with acceptance criteria and dependencies
 - [GitHub Milestones](https://github.com/Wade11s/NSH-intelligent-ui/milestones) — M0 Foundation through M5 Future
@@ -76,6 +77,7 @@ checklist in `docs/qa/checklist.md`.
 - [server/mcp.ts](server/mcp.ts) — zero-dependency stdio MCP server (`get_protocol_spec`, `check_answer`, `render_preview`); configuration and usage in [docs/ecosystem.md](docs/ecosystem.md)
 - [examples/host-demo/](examples/host-demo/) — self-contained NSH host app with a custom theme, host domain component (`StockQuote`), local host tool, logic block, Canvas, and tests
 - [docs/ecosystem.md](docs/ecosystem.md) — skill install, MCP client config, example walkthrough, validator CLI (`bun server/check.ts`) and protocol links
+- [docs/THEMES.md](docs/THEMES.md) — theme ecosystem adapter: token contract, `nsh-intelligent-ui/theme` API, shadcn-nsh/longbridge/custom theme integration and component overrides
 
 ## Development (scaffold)
 

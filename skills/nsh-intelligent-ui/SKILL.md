@@ -126,6 +126,7 @@ mount(App);
 | `streaming` | `true` while tokens are still arriving (holds back incomplete tags, virtual-closes containers) |
 | `store` | Optional host-owned `AnswerStore`; created/disposed by the component when omitted |
 | `components` | Override built-in impls or add/override specs (see §3) |
+| `themeAdapter` | Optional `AnswerThemeAdapter` from `nsh-intelligent-ui/theme`; component overrides apply below `components`; token layer via host theme/`resolveAnswerTheme` (`docs/THEMES.md`) |
 | `tools` | Client tools `Record<string, (args, { signal }) => unknown \| Promise<unknown>>` for `call(...)` actions |
 | `allowedImageHosts` | Host allowlist for remote `https:` images (exact host or `*.example.com`). **Default empty**: remote `https:` images are blocked; loopback `http://` (`localhost`, `127.0.0.0/8`, `[::1]`) stays allowed for local dev |
 | `allowInlineExpressions` | Default `true`; inline `{expr}` interpolation |
@@ -199,6 +200,12 @@ Style with semantic theme tokens only (`bg-card`, `text-muted-foreground`,
 `border-border`, `rounded-(--radius)`, `text-primary`, `chart-*`, ...). Theme
 skins are host `nsh.json` `theme.cssVars` (`theme`/`light`/`dark`) values; do
 not write raw hex, `rgb()`/`hsl()`, or palette classes in component code.
+For shadcn-nsh / nsh-longbridge / custom theme ecosystems, use
+`nsh-intelligent-ui/theme`: `defineAnswerTheme({ id, tokenMap, theme, components })`,
+`resolveAnswerTheme(adapter, hostTheme)` (host tokens win; reports
+`missingTokens`), and pass `themeAdapter={adapter}` to `<IntelligentAnswer>`.
+Built-ins already consume the shadcn-style semantic token contract, so
+standard presets need no token mapping. See `docs/THEMES.md`.
 
 Pass custom specs into the prompt builder and validator so the model and
 `checkAnswer` see them:

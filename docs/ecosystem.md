@@ -10,6 +10,7 @@ This guide covers the coding-agent and host-developer surface around
 | [`examples/host-demo/`](../examples/host-demo/) | Self-contained NSH host app: custom theme, host domain component, host tool, logic block, Canvas, and tests |
 | [`server/check.ts`](../server/check.ts) | Offline validator CLI over `checkAnswer` |
 | [`docs/SPEC.md`](SPEC.md) | Normative protocol, security model, component list, host API |
+| [`docs/THEMES.md`](THEMES.md) | Theme ecosystem adapter contract for shadcn-nsh, nsh-longbridge and custom NSH themes |
 | [`GLOSSARY.md`](../GLOSSARY.md) | Domain terms |
 
 Every tool and example here is **static or local**: no network requests, no
@@ -185,6 +186,10 @@ What it demonstrates:
   `logic` block, `<Box>` layout, `<Text>`, `<Canvas>` drawing with theme-token
   colors, `<Slider>`, `<Stat>`, and `<Button>`, with `allowLogic` and
   `allowInlineExpressions` enabled.
+- **Theme adapter** in `theme-adapter.ts`: `defineAnswerTheme({ id: "host-demo" })`
+  wired through `themeAdapter={hostDemoThemeAdapter}`; the demo's `nsh.json`
+  already defines the standard semantic token contract, so no token mapping is
+  needed. See `docs/THEMES.md` for `tokenMap`, `theme`, and component overrides.
 - **Tests** in `App.test.tsx`: pure `checkAnswer` + `buildSystemPrompt` checks
   and headless UI rendering with a real button press through the host tool.
 
