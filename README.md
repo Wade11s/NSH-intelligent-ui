@@ -24,7 +24,9 @@ A **Generative UI protocol and runtime** for Native Shell (NSH): render a model'
 
 ## Status
 
-Bootstrap stage (v0.1.0, IU-001): SPEC finalized for review; all sub-issues and milestones are tracked on GitHub Issues. Implementation follows M0 Foundation through M4 P0 Gate there.
+P0 complete (v0.1.0): all M0–M4 issues are closed and verified — protocol/runtime, 16 built-in components, `Box`/`Text`/`Canvas` primitives and bounded IU-Logic, local gateway/tools, the real `lab/` host, all seven real scenarios, security red-team, multi-model evaluation, and macOS/Web verification. M5 future items (Html escape hatch, QuickJS sandbox, TSX artifact, ecosystem, mobile verification) are implemented with documented limitations.
+
+Evidence lives in `docs/SPEC.md` §8.4, `docs/SCENARIOS.md`, `docs/SECURITY-REPORT.md`, `docs/EVAL-REPORT.md`, and `docs/qa/`. Known follow-ups: manual VoiceOver sign-off, the packaged-Web streaming repaint finding in `docs/qa/web.md`, and the M5 limitations documented in `docs/QUICKJS-SANDBOX.md`, `docs/TSX-ARTIFACT.md`, and `docs/html-escape.md`.
 
 ## Architecture at a glance
 
