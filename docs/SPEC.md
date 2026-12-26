@@ -1,6 +1,6 @@
 # NSH-intelligent-ui — Overall SPEC (v0.3, English)
 
-> Status: planning draft. Protocol version `iui/1`. Normative keywords: **MUST / MUST NOT / SHOULD / MAY**.
+> Status: P0 implemented and verified. Protocol version `iui/1`. Normative keywords: **MUST / MUST NOT / SHOULD / MAY**.
 > Companion docs: [GLOSSARY.md](../GLOSSARY.md) (terms). Milestones and sub-issues are tracked on GitHub: https://github.com/Wade11s/NSH-intelligent-ui/issues (milestones M0–M5; issue titles `[IU-xxx] ...`).
 > All NSH API statements are grounded in the local `nsh 0.10.1` `.nsh/types` and nsh.dev docs. Items marked "to verify" MUST be proven with a minimal experiment in their issue before implementation.
 

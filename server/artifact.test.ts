@@ -162,8 +162,11 @@ describe("artifact compiler", () => {
       // Inject the shim by absolute path rather than mutating the process-wide
       // PATH: Bun caches executable resolution per process, so a PATH edit can
       // be bypassed once a real "nsh" spawn happened earlier in the same run.
+      // Give the fresh shim script enough time to start and write its PID files
+      // (macOS first-exec of a new script can take ~350ms) before the timeout
+      // kills the process group.
       const result = await compileTsxArtifact(SAMPLE_ARTIFACT_TSX, {
-        timeoutMs: 300,
+        timeoutMs: 2000,
         nshCommand: shimPath,
       });
       const elapsed = Date.now() - started;
