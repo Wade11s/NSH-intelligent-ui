@@ -126,7 +126,8 @@ NSH-intelligent-ui/
 | `nsh-intelligent-ui/prompt` | System prompt builder, `ComponentSpec` serialization, `checkAnswer` (pure) | TSX apps / Bun server / Workers |
 | `nsh-intelligent-ui/server` | Frame codec, StreamLexer reuse, scheduler helpers (only bundled if explicitly imported) | Bun / Node / Workers; never in the default client bundle |
 | `nsh-intelligent-ui/testkit` | Trace replay reader, test frame builders, fixture assertion helpers | `nsh test` files / Bun |
-| `nsh-intelligent-ui/theme` | Theme ecosystem adapter interface: token contract, `defineAnswerTheme`, `resolveAnswerTheme`, `mergeAnswerTheme`, `answerThemeComponents`, missing-token checks (pure TS) | TSX apps / host tooling / Bun |
+| `nsh-intelligent-ui/theme` | Theme ecosystem adapter contract (pure TS, no `nsh` imports): token contract, `defineAnswerTheme`, `resolveAnswerTheme`, `mergeAnswerTheme`, missing-token checks | TSX apps / Bun tooling / tests |
+| `nsh-intelligent-ui/ui` | Built-in implementations/specs, Canvas recorder and control helpers, NSH-aware `answerThemeComponents` / `resolveAnswerThemeKit` | TSX apps |
 
 > Constraints: the default client entry MUST depend only on NSH native modules (`nsh`, `nsh/base`, `nsh/base/plot`) and standard JS; MUST NOT use npm packages or Node built-ins. `server/` may use Bun built-ins but is not a client dependency.
 

@@ -78,7 +78,7 @@ import {
   type StreamLexerSnapshot,
 } from "../stream/stream-lexer";
 import { builtinComponents } from "../ui/builtin-components";
-import { answerThemeComponents } from "../theme";
+import { answerThemeComponents } from "../ui/theme";
 import { ChartImpl } from "../ui/chart";
 import type {
   AnswerSource,

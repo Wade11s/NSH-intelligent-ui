@@ -4,10 +4,13 @@ import {
   CANVAS_COLOR_TOKENS,
 } from "nsh-intelligent-ui";
 import {
+  answerThemeComponents,
+  resolveAnswerThemeKit,
+} from "nsh-intelligent-ui/ui";
+import {
   ANSWER_THEME_COLOR_TOKENS,
   ANSWER_THEME_TOKENS,
   answerTheme,
-  answerThemeComponents,
   answerThemeCssVars,
   defineAnswerTheme,
   mergeAnswerTheme,
@@ -127,6 +130,9 @@ test("L1 mergeAnswerTheme preserves host values and fills missing answer tokens"
 
   const adapterOnly = resolveAnswerTheme(defineAnswerTheme({ id: "bare" }));
   expect(adapterOnly.missingTokens.length).toBe(ANSWER_THEME_TOKENS.length);
+  const kit = resolveAnswerThemeKit(adapter, completeHostTheme());
+  expect(kit.theme.cssVars.theme?.primary).toBe("var(--brand)");
+  expect(kit.components.Button).toBeDefined();
 });
 
 test("L1 answerThemeComponents merges built-ins, adapter overrides and host overrides", () => {
@@ -142,6 +148,27 @@ test("L1 answerThemeComponents merges built-ins, adapter overrides and host over
   expect(merged.Card).toBeDefined();
   const hostWins = answerThemeComponents(adapter, { Button: hostButton });
   expect(hostWins.Button).toBe(hostButton);
+
+  // Spec-only override keeps the built-in implementation in the merged map.
+  const builtinButton = builtinComponents().Button as unknown as {
+    spec: Record<string, unknown>;
+    impl?: unknown;
+  };
+  const specOnly = defineAnswerTheme({
+    id: "spec-only",
+    components: {
+      Button: {
+        spec: {
+          ...builtinButton.spec,
+          summary: "Themed Button spec",
+        } as never,
+      },
+    },
+  });
+  const mergedSpecOnly = answerThemeComponents(specOnly);
+  const entry = mergedSpecOnly.Button as { impl?: unknown };
+  expect(typeof entry.impl).toBe("function");
+  expect(entry.impl).toBe(builtinButton.impl);
 });
 
 test("L2 themeAdapter applies component overrides while keeping canonical spec validation", async () => {

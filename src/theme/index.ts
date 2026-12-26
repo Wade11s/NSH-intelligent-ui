@@ -21,7 +21,6 @@
 
 import type { ComponentsInput } from "../answer/types";
 import { BUILTIN_COMPONENT_NAMES } from "../prompt/builtin-specs";
-import { builtinComponents } from "../ui/builtin-components";
 
 // ---------------------------------------------------------------------------
 // Token contract
@@ -136,8 +135,6 @@ export interface ResolvedAnswerTheme {
   label: string;
   /** NSH Theme object: merged over `hostTheme` when supplied, else the adapter layer. */
   theme: AnswerTheme;
-  /** Built-ins merged with adapter component overrides. */
-  components: ComponentsInput;
   /** Normalized token aliases. */
   tokenMap: Partial<Record<AnswerThemeToken | AnswerThemeOptionalToken, string>>;
   /** Required contract tokens not defined by `theme` (empty when complete). */
@@ -427,28 +424,12 @@ export function mergeAnswerTheme(
 }
 
 /**
- * Merge built-in components with adapter overrides and optional host
- * overrides (host `components` win). Plain-function overrides keep the
- * canonical built-in spec/allowlist.
- */
-export function answerThemeComponents(
-  adapter: AnswerThemeAdapter,
-  hostComponents?: ComponentsInput,
-): ComponentsInput {
-  const normalized = normalizeAdapter(adapter);
-  const base = builtinComponents();
-  return {
-    ...base,
-    ...(normalized.components ?? {}),
-    ...(hostComponents ?? {}),
-  };
-}
-
-/**
- * Resolve an adapter for a host app: returns the merged NSH Theme, merged
- * components map, normalized token map, and any missing required tokens.
- * Pass the app's current NSH theme (`nsh.json` `"theme"`) as `hostTheme` to
- * validate coverage and merge without overriding host values.
+ * Resolve an adapter's token layer for a host app: returns the merged NSH
+ * Theme, normalized token map, and any missing required tokens. Pass the app's
+ * current NSH theme (`nsh.json` `"theme"`) as `hostTheme` to validate coverage
+ * and merge without overriding host values. Component merging is available
+ * from `nsh-intelligent-ui/ui` (`answerThemeComponents` / `resolveAnswerThemeKit`)
+ * or directly through `<IntelligentAnswer themeAdapter={adapter} />`.
  */
 export function resolveAnswerTheme(
   adapter: AnswerThemeAdapter,
@@ -463,7 +444,6 @@ export function resolveAnswerTheme(
     id: normalized.id,
     label: normalized.label,
     theme,
-    components: answerThemeComponents(normalized),
     tokenMap: normalized.tokenMap,
     missingTokens: missingAnswerThemeTokens(theme),
   };

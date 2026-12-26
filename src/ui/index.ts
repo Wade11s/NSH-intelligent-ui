@@ -62,3 +62,11 @@ export {
   type ControlProps,
   type ControlValue,
 } from "./controls-shared";
+
+// Theme ecosystem component merging (NSH-aware; pure token helpers live in
+// `nsh-intelligent-ui/theme`).
+export {
+  answerThemeComponents,
+  resolveAnswerThemeKit,
+  type ResolvedAnswerThemeKit,
+} from "./theme";

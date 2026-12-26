@@ -15,14 +15,24 @@ import {
   defineAnswerTheme,
   answerTheme,
   answerThemeCssVars,
-  answerThemeComponents,
   mergeAnswerTheme,
   missingAnswerThemeTokens,
   resolveAnswerTheme,
 } from "nsh-intelligent-ui/theme";
 ```
 
-The same helpers are also exported from the root `nsh-intelligent-ui` entry.
+The `nsh-intelligent-ui/theme` entry is **pure TypeScript** (no `nsh`/`nsh/base`
+imports): Bun tooling, validators, server code and tests can import the token
+contract and adapter helpers without an NSH runtime. The NSH-aware component
+merge helpers live in `nsh-intelligent-ui/ui` (also re-exported from the root
+`nsh-intelligent-ui` entry):
+
+```ts
+import {
+  answerThemeComponents,
+  resolveAnswerThemeKit,
+} from "nsh-intelligent-ui/ui";
+```
 
 ---
 
@@ -96,23 +106,31 @@ Invalid adapters throw a `TypeError` with a clear message.
 ## 3. Resolving a theme
 
 ```ts
-const kit = resolveAnswerTheme(adapter, hostTheme);
-// kit.theme        NSH Theme object (host values win; adapter fills missing tokens)
-// kit.components   built-ins + adapter component overrides
-// kit.tokenMap     normalized aliases
-// kit.missingTokens required tokens still absent (empty when complete)
+const resolved = resolveAnswerTheme(adapter, hostTheme);
+// resolved.theme        NSH Theme object (host values win; adapter fills missing tokens)
+// resolved.tokenMap     normalized aliases
+// resolved.missingTokens required tokens still absent (empty when complete)
+
+// NSH-aware component merging (import from `nsh-intelligent-ui/ui`):
+const kit = resolveAnswerThemeKit(adapter, hostTheme);
+// kit.components        built-ins + adapter component overrides
+// kit.theme/tokenMap/missingTokens same as resolveAnswerTheme
 ```
 
 - `resolveAnswerTheme(adapter, hostTheme)` — merge over the host's current
   theme without overriding host values. Pass the full app theme (`nsh.json`
-  `"theme"`) so `setTheme(kit.theme)` does not drop host-only tokens.
+  `"theme"`) so `setTheme(resolved.theme)` does not drop host-only tokens.
 - `resolveAnswerTheme(adapter)` — adapter layer only; `missingTokens` lists
   tokens the adapter itself does not provide.
 - `mergeAnswerTheme(hostTheme, adapter)` — returns the merged NSH `Theme`.
 - `answerTheme(adapter)` / `answerThemeCssVars(adapter)` — only the adapter's
   token layer (for merging into `nsh.json` manually).
 - `answerThemeComponents(adapter, hostComponents?)` — built-ins + adapter
-  overrides + host overrides (host `components` win).
+  overrides + host overrides (host `components` win); spec-only adapter
+  entries keep the built-in implementation.
+- `resolveAnswerThemeKit(adapter, hostTheme?)` — `resolveAnswerTheme` result
+  plus the merged `components` map (convenience for hosts that pass
+  `components={kit.components}` instead of `themeAdapter`).
 
 ### Applying the token layer
 
@@ -171,7 +189,10 @@ built-in implementations
 
 `themeAdapter` only resolves component overrides; token application stays
 explicit through the host theme / `setTheme` as shown above. This keeps
-`<IntelligentAnswer>` side-effect free and safe to mount many times.
+`<IntelligentAnswer>` side-effect free and safe to mount many times. The
+`themeAdapter` prop validates the adapter via `defineAnswerTheme`; prefer
+defining adapters once with `defineAnswerTheme(...)` so invalid adapters fail
+at startup rather than during render.
 
 ---
 
@@ -265,8 +286,10 @@ multi-preset apps that call `setTheme` at runtime.
 
 - Built-ins use semantic tokens only; no raw hex/RGBA/palette classes and no
   model-supplied `class`/`style` reach NSH views.
-- Token contract and adapter helpers are pure TS (no NSH runtime imports), so
-  they can be used in tests and tooling.
+- `nsh-intelligent-ui/theme` is pure TS (no NSH runtime imports), so token
+  contract and adapter helpers can be used in Bun tests, validators and
+  tooling. Component merging (`answerThemeComponents`, `resolveAnswerThemeKit`)
+  lives in `nsh-intelligent-ui/ui` because it imports the built-in components.
 - Host theme values always win over adapter defaults during merge.
 - Replacing a spec changes what the model can emit; the host must pass the new
   spec set to the prompt builder and validator and keep the allowlist strict.
