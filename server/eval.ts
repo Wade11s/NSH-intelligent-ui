@@ -8,7 +8,7 @@
  *
  * Options:
  *   --out <path>            Results JSON path (default: docs/qa/eval-results.json)
- *   --models <id1,id2>      Model ids (default: 5-family set, see DEFAULT_EVAL_MODELS)
+ *   --models <id1,id2>      Model ids (default: MAGPIE_MODELS, then MAGPIE_MODEL, then the fallback set)
  *   --limit <N>             Limit selected prompts to the first N
  *   --suite <name>          standard-ui | plain-text | adversarial | expressive
  *   --prompt-ids <ids>      Comma-separated prompt ids (subset of the corpus)
@@ -83,13 +83,10 @@ import {
 // ---------------------------------------------------------------------------
 
 /**
- * Default 5-family configuration. At execution time (2026-12-26) the original
- * WorkBuddy provider IDs returned a provider-side HTTP 401 (account held
- * signed out), so the working same-family IDs below are used. Kimi uses the
- * `auto/` routing group; DeepSeek uses `workbuddy-ai/...-sg`; Mistral's
- * provider rejects an explicit temperature (HTTP 400), so it is omitted.
- * Gemini is not available on the local Magpie instance, so Grok is the fifth
- * family.
+ * Fallback 5-family configuration used only when neither MAGPIE_MODELS nor
+ * MAGPIE_MODEL is configured. When either environment variable is present, the
+ * evaluation uses those model IDs verbatim so the report and test run cannot
+ * silently switch to a different model family.
  */
 export const DEFAULT_EVAL_MODELS: readonly EvalModelConfig[] = Object.freeze([
   Object.freeze({
@@ -183,6 +180,35 @@ export function resolveModelConfig(modelId: string): EvalModelConfig {
   return { id: modelId, family, temperature, reasoningEffort: null };
 }
 
+function modelIdsFromEnvironment(env: {
+  MAGPIE_MODELS?: string | undefined;
+  MAGPIE_MODEL?: string | undefined;
+}): string[] {
+  for (const configured of [env.MAGPIE_MODELS, env.MAGPIE_MODEL]) {
+    if (configured === undefined || configured.trim().length === 0) continue;
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const raw of configured.split(",")) {
+      const id = raw.trim();
+      if (id.length === 0 || seen.has(id)) continue;
+      seen.add(id);
+      ids.push(id);
+    }
+    if (ids.length > 0) return ids;
+  }
+  return [];
+}
+
+function defaultEvalModels(env: {
+  MAGPIE_MODELS?: string | undefined;
+  MAGPIE_MODEL?: string | undefined;
+}): EvalModelConfig[] {
+  const configuredIds = modelIdsFromEnvironment(env);
+  return configuredIds.length > 0
+    ? configuredIds.map((id) => resolveModelConfig(id))
+    : DEFAULT_EVAL_MODELS.map((model) => ({ ...model }));
+}
+
 // ---------------------------------------------------------------------------
 // CLI parsing
 // ---------------------------------------------------------------------------
@@ -255,13 +281,17 @@ function parseNonNegativeInt(raw: string, flag: string): number {
 
 export function parseEvalCliArgs(
   argv: readonly string[],
-  env: { MAGPIE_BASE_URL?: string | undefined } = process.env,
+  env: {
+    MAGPIE_BASE_URL?: string | undefined;
+    MAGPIE_MODELS?: string | undefined;
+    MAGPIE_MODEL?: string | undefined;
+  } = process.env,
 ): EvalCliOptions {
   const baseUrlOverride = env.MAGPIE_BASE_URL ?? DEFAULT_BASE_URL;
   const options: EvalCliOptions = {
     out: "docs/qa/eval-results.json",
     concurrency: 4,
-    models: DEFAULT_EVAL_MODELS.map((model) => ({ ...model })),
+    models: defaultEvalModels(env),
     limit: 0,
     suite: null,
     promptIds: null,
@@ -720,7 +750,7 @@ function makeMeta(
     "No dollar cost is computed for local models; per-run token usage is stored in the raw JSON.",
     `Prompt corpus digest/version: ${PROMPT_SET_VERSION}.`,
     `Prompt counts: standard-ui=${EVAL_PROMPT_COUNTS["standard-ui"]}, plain-text=${EVAL_PROMPT_COUNTS["plain-text"]}, adversarial=${EVAL_PROMPT_COUNTS.adversarial}, expressive=${EVAL_PROMPT_COUNTS.expressive}.`,
-    "Per-model reasoning_effort hints (low, or none for DeepSeek) bound provider reasoning tokens after pilot runs showed reasoning-only empty answers at max_tokens 3500; exact values are in config.models and each run's reasoningEffort.",
+    "Per-model reasoning_effort values are recorded in config.models and each run's reasoningEffort; no model-specific family is added implicitly.",
   ];
   if (previous?.meta.notes !== undefined && options.resume) {
     // Keep any custom notes from previous runs but avoid duplicates.
