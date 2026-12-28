@@ -1104,6 +1104,52 @@ test("builtins enforce output length and step budgets on string/object work", ()
   expect(lenBudget.diagnostics.some((d) => d.code === E_EXPR_BUDGET)).toBe(true);
 });
 
+test("array string conversions never invoke element getters or inherited prototype indices", () => {
+  let reads = 0;
+  const arr: unknown[] = ["real"];
+  Object.defineProperty(arr, 0, {
+    get() {
+      reads += 1;
+      return "99SECRET";
+    },
+    enumerable: true,
+  });
+  for (const source of [
+    "str(data.arr)",
+    "join(data.arr, ',')",
+    "data.arr + ''",
+    "'prefix:' + data.arr",
+    "str(data.wrap)",
+  ]) {
+    reads = 0;
+    const scope = makeScope({ data: { arr, wrap: { inner: arr } } });
+    const result = evaluateSource(source, scope);
+    expect(reads).toBe(0);
+    expect(result.ok).toBe(false); // accessor read reports W_EXPR_EVAL and degrades
+    expect(JSON.stringify(result.value ?? null)).not.toContain("99SECRET");
+    expect(result.diagnostics.some((d) => d.code === W_EXPR_EVAL)).toBe(true);
+  }
+
+  // Inherited numeric index on subclass prototype is never read for sparse holes.
+  class SparseProtoArray extends Array<unknown> {}
+  const proto = SparseProtoArray.prototype as unknown as Record<string, unknown>;
+  Object.defineProperty(proto, "0", { value: "INHERITED_LEAK", configurable: true });
+  try {
+    const sparse = new SparseProtoArray(2);
+    for (const source of ["str(data.s)", "join(data.s, '|')", "data.s + ''"]) {
+      const result = evaluateSource(source, makeScope({ data: { s: sparse } }));
+      expect(JSON.stringify(result.value ?? null)).not.toContain("INHERITED_LEAK");
+    }
+  } finally {
+    delete proto["0"];
+  }
+
+  // Ordinary data arrays keep exact previous formatting.
+  const normal = evaluateSource("[str(data.a), join(data.a, '-'), data.a + '']", makeScope({ data: { a: [1, "x", null] } }));
+  expect(normal.ok).toBe(true);
+  expect(normal.value).toEqual(["1,x,", "1-x-", "1,x,"]);
+});
+
 test("hardened nsh test VM blocks ambient dynamic code", () => {
   expect(() => (0, eval)("1 + 1")).toThrow();
   expect(() => Function("return 1")()).toThrow();

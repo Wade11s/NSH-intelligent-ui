@@ -64,6 +64,20 @@ export function truthy(value: unknown): boolean {
   return true;
 }
 
+function arrayElementValue(
+  arr: readonly unknown[],
+  index: number,
+  report: BuiltinReport | undefined,
+): { ok: boolean; value: unknown } {
+  const descriptor = Object.getOwnPropertyDescriptor(arr, String(index));
+  if (descriptor === undefined) return { ok: true, value: undefined };
+  if (!("value" in descriptor)) {
+    report?.(`Accessor property "${String(index)}" cannot be read in an expression`);
+    return { ok: false, value: undefined };
+  }
+  return { ok: true, value: descriptor.value };
+}
+
 function stringifyPlain(
   value: unknown,
   depth: number,
@@ -91,7 +105,12 @@ function stringifyPlain(
         return undefined;
       }
       limits.spendSteps(1);
-      const item = value[i];
+      const element = arrayElementValue(value, i, report);
+      if (!element.ok) {
+        seen.delete(value);
+        return undefined;
+      }
+      const item = element.value;
       let rendered: string;
       if (item === null || item === undefined) {
         rendered = "null";
@@ -219,7 +238,12 @@ export function safeToString(
         return undefined;
       }
       limits.spendSteps(1);
-      const item = value[i];
+      const element = arrayElementValue(value, i, report);
+      if (!element.ok) {
+        seen.delete(value);
+        return undefined;
+      }
+      const item = element.value;
       let rendered: string;
       if (item === null || item === undefined) {
         rendered = "";
@@ -486,7 +510,9 @@ const joinImpl: BuiltinImpl = (args, report, limits) => {
       return undefined;
     }
     limits.spendSteps(1);
-    const item = arr[i];
+    const element = arrayElementValue(arr, i, report);
+    if (!element.ok) return undefined;
+    const item = element.value;
     let rendered: string;
     if (item === null || item === undefined) {
       rendered = "";
