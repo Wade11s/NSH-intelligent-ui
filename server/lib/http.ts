@@ -7,6 +7,90 @@ export function isAllowedOrigin(origin: string | null | undefined): boolean {
   return typeof origin === "string" && LOCAL_ORIGIN_RE.test(origin);
 }
 
+/** Parse `hostname[:port]` / `[ipv6][:port]` authority and return lowercase hostname. */
+function authorityHostname(raw: string): string | null {
+  const value = raw.trim().toLowerCase();
+  if (value.length === 0 || /[\s/@\\?#%]/.test(value)) return null;
+  if (value === "::1") return value;
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    if (end < 0) return null;
+    const hostname = value.slice(1, end);
+    const rest = value.slice(end + 1);
+    if (rest.length > 0) {
+      if (!/^:\d{1,5}$/.test(rest) || Number(rest.slice(1)) > 65535) return null;
+    }
+    return hostname;
+  }
+  const colon = value.indexOf(":");
+  if (colon < 0) return value;
+  if (value.indexOf(":", colon + 1) >= 0) return null;
+  const portText = value.slice(colon + 1);
+  if (!/^\d{1,5}$/.test(portText) || Number(portText) > 65535) return null;
+  return value.slice(0, colon);
+}
+
+/**
+ * Reject DNS-rebinding `Host` headers on loopback-bound control endpoints.
+ * Loopback names (`127.0.0.1`, `localhost`, `[::1]`) and an explicitly configured
+ * non-wildcard bind host are accepted. Missing `Host` (synthetic `Request`) falls
+ * back to the request URL's own hostname.
+ */
+export function isAllowedRequestHost(
+  request: Request,
+  configuredHost?: string,
+): boolean {
+  const header = request.headers.get("host");
+  let hostname: string | null;
+  if (header === null || header.trim().length === 0) {
+    try {
+      hostname = new URL(request.url).hostname.toLowerCase();
+      if (hostname.startsWith("[") && hostname.endsWith("]")) {
+        hostname = hostname.slice(1, -1);
+      }
+    } catch {
+      return false;
+    }
+  } else {
+    hostname = authorityHostname(header);
+  }
+  if (hostname === null) return false;
+  if (hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1") {
+    return true;
+  }
+  const configured = (configuredHost ?? "").trim().toLowerCase();
+  if (configured.length > 0 && configured !== "0.0.0.0" && configured !== "::") {
+    return hostname === configured;
+  }
+  return false;
+}
+
+/** `Content-Type` media type must be exactly `application/json` (params allowed). */
+export function isJsonContentType(request: Request): boolean {
+  const header = request.headers.get("content-type");
+  if (header === null) return false;
+  return header.split(";", 1)[0].trim().toLowerCase() === "application/json";
+}
+
+export function isCrossSiteFetch(request: Request): boolean {
+  return request.headers.get("sec-fetch-site")?.toLowerCase() === "cross-site";
+}
+
+/**
+ * CSRF guard for unsafe (`POST`) local endpoints. Browsers always attach `Origin`
+ * to cross-site POSTs; native loopback clients omit `Origin` and remain allowed.
+ */
+export function isAllowedUnsafeRequest(
+  request: Request,
+  allowCrossSite = false,
+): boolean {
+  if (allowCrossSite) return true;
+  const origin = request.headers.get("origin");
+  if (origin !== null && !isAllowedOrigin(origin)) return false;
+  if (isCrossSiteFetch(request)) return false;
+  return true;
+}
+
 export function corsHeadersFor(request: Request): Record<string, string> {
   const origin = request.headers.get("origin");
   if (!isAllowedOrigin(origin)) return {};

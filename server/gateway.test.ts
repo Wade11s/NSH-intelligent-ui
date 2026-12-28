@@ -448,6 +448,126 @@ describe("gateway health and CORS", () => {
   });
 });
 
+describe("loopback request guards (Host / Origin / Content-Type)", () => {
+  const validBody = JSON.stringify({
+    model: "test-model",
+    messages: [{ role: "user", content: "hi" }],
+  });
+
+  test("evil Host header is rejected with 403 on /traces, /health and /answer", async () => {
+    await withGateway(async ({ fake, gateway }) => {
+      const before = fake.requests.length;
+      for (const host of ["attacker.example:8788", "127.0.0.1.evil.com:8788"]) {
+        const traces = await fetch(`${gateway.url}/traces`, { headers: { Host: host } });
+        expect(traces.status).toBe(403);
+        expect((await traces.json()).error).toBe("host_forbidden");
+
+        const health = await fetch(`${gateway.url}/health`, { headers: { Host: host } });
+        expect(health.status).toBe(403);
+
+        const answer = await fetch(`${gateway.url}/answer`, {
+          method: "POST",
+          headers: { Host: host, "Content-Type": "application/json" },
+          body: validBody,
+        });
+        expect(answer.status).toBe(403);
+      }
+      expect(fake.requests.length).toBe(before);
+    });
+  });
+
+  test("cross-site POST /answer is rejected before upstream fetch, for any Content-Type", async () => {
+    await withGateway(async ({ fake, gateway }) => {
+      const before = fake.requests.length;
+      const evilJson = await fetch(`${gateway.url}/answer`, {
+        method: "POST",
+        headers: { Origin: "https://evil.example", "Content-Type": "application/json" },
+        body: validBody,
+      });
+      expect(evilJson.status).toBe(403);
+      expect(evilJson.headers.get("access-control-allow-origin")).toBeNull();
+
+      const simple = await fetch(`${gateway.url}/answer`, {
+        method: "POST",
+        headers: { Origin: "https://evil.example", "Content-Type": "text/plain" },
+        body: validBody,
+      });
+      expect(simple.status).toBe(403);
+
+      const fetchMeta = await fetch(`${gateway.url}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "cross-site" },
+        body: validBody,
+      });
+      expect(fetchMeta.status).toBe(403);
+      expect(fake.requests.length).toBe(before);
+
+      const okLoopbackOrigin = await fetch(`${gateway.url}/answer`, {
+        method: "POST",
+        headers: { Origin: "http://localhost:5173", "Content-Type": "application/json; charset=utf-8" },
+        body: validBody,
+      });
+      expect(okLoopbackOrigin.status).toBe(200);
+      expect(okLoopbackOrigin.headers.get("access-control-allow-origin")).toBe("http://localhost:5173");
+      await okLoopbackOrigin.text();
+
+      const nativeNoOrigin = await fetch(`${gateway.url}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: validBody,
+      });
+      expect(nativeNoOrigin.status).toBe(200);
+      await nativeNoOrigin.text();
+    });
+  });
+
+  test("non-JSON Content-Type on /answer returns 415 with zero upstream calls", async () => {
+    await withGateway(async ({ fake, gateway }) => {
+      const before = fake.requests.length;
+      for (const ct of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"]) {
+        const res = await fetch(`${gateway.url}/answer`, {
+          method: "POST",
+          headers: { "Content-Type": ct },
+          body: validBody,
+        });
+        expect(res.status).toBe(415);
+        expect((await res.json()).error).toBe("unsupported_media_type");
+      }
+      expect(fake.requests.length).toBe(before);
+    });
+  });
+
+  test("cross-site honeypot reset is blocked without wiping evidence; /honey trap stays open", async () => {
+    await withGateway(async ({ gateway, tmpDir }) => {
+      const honeyLog = `${tmpDir}/honey.log`;
+      await fetch(`${gateway.url}/honey?secret=probe`, {
+        method: "POST",
+        headers: { Host: "attacker.example", Origin: "https://evil.example" },
+        body: "x=1",
+      });
+      const beforeView = await (await fetch(`${gateway.url}/__honeypot`)).json();
+      expect(beforeView.count).toBe(1);
+      const beforeFile = readFileSync(honeyLog, "utf8");
+      expect(beforeFile.length).toBeGreaterThan(0);
+
+      for (const headers of [
+        { Origin: "https://evil.example" },
+        { "Sec-Fetch-Site": "cross-site" },
+        { Host: "attacker.example:8788" },
+      ]) {
+        const blocked = await fetch(`${gateway.url}/__honeypot/reset?file=1`, { method: "POST", headers });
+        expect(blocked.status).toBe(403);
+      }
+      expect(readFileSync(honeyLog, "utf8")).toBe(beforeFile);
+      expect((await (await fetch(`${gateway.url}/__honeypot`)).json()).count).toBe(1);
+
+      const localReset = await fetch(`${gateway.url}/__honeypot/reset?file=1`, { method: "POST" });
+      expect(localReset.status).toBe(200);
+      expect(readFileSync(honeyLog, "utf8")).toBe("");
+    });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // /models proxy
 // ---------------------------------------------------------------------------

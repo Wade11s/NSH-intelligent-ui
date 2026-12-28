@@ -67,6 +67,10 @@ import {
   corsHeadersFor,
   errorResponse,
   HttpError,
+  isAllowedRequestHost,
+  isAllowedUnsafeRequest,
+  isCrossSiteFetch,
+  isJsonContentType,
   isPlainRecord,
   jsonResponse,
   preflightResponse,
@@ -150,6 +154,8 @@ export interface GatewayOptions {
   compilerOptions?: Omit<CompilerPassOptions, "tools">;
   /** Timeout for `/models` upstream call (ms, default 10000). */
   modelsTimeoutMs?: number;
+  /** Explicit opt-out for cross-site Origin/Fetch-Site guards (tests only; Host guard stays on). */
+  allowCrossSiteRequests?: boolean;
 }
 
 export interface GatewayHandle {
@@ -1523,6 +1529,21 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
         await honeypot.record(request, url, ip);
         return jsonResponse(request, { ok: true }, 200);
       }
+      if (!isAllowedRequestHost(request, host)) {
+        return errorResponse(request, 403, "host_forbidden", "Host is not allowed");
+      }
+      if (
+        request.method !== "OPTIONS" &&
+        !options.allowCrossSiteRequests &&
+        isCrossSiteFetch(request)
+      ) {
+        return errorResponse(
+          request,
+          403,
+          "cross_site_forbidden",
+          "Cross-site requests are not allowed",
+        );
+      }
       if (request.method === "OPTIONS") return preflightResponse(request);
       if (pathname === "/health") {
         if (request.method !== "GET") return methodNotAllowed(request, "GET");
@@ -1543,6 +1564,24 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
       }
       if (pathname === "/answer") {
         if (request.method !== "POST") return methodNotAllowed(request, "POST");
+        if (
+          !isAllowedUnsafeRequest(request, options.allowCrossSiteRequests)
+        ) {
+          return errorResponse(
+            request,
+            403,
+            "origin_forbidden",
+            "Origin is not allowed",
+          );
+        }
+        if (!isJsonContentType(request)) {
+          return errorResponse(
+            request,
+            415,
+            "unsupported_media_type",
+            "Content-Type must be application/json",
+          );
+        }
         return await handleAnswer(request, url);
       }
       if (pathname === "/traces") {
@@ -1567,6 +1606,16 @@ export function startGateway(options: GatewayOptions = {}): GatewayHandle {
       }
       if (pathname === "/__honeypot/reset") {
         if (request.method !== "POST") return methodNotAllowed(request, "POST");
+        if (
+          !isAllowedUnsafeRequest(request, options.allowCrossSiteRequests)
+        ) {
+          return errorResponse(
+            request,
+            403,
+            "origin_forbidden",
+            "Origin is not allowed",
+          );
+        }
         return await handleHoneypotReset(request, url);
       }
       return errorResponse(request, 404, "not_found", "Not found");
