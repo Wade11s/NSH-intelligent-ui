@@ -112,6 +112,21 @@ test("inline literal fallback cannot spoof IUINode/IUIGroup markers or remount p
   expect(disabledTexts.join("\n")).not.toContain("W_EXPR_EVAL");
 });
 
+test("inline {data...} expressions receive owning node data context reactively", async () => {
+  const app = await open("./answer-inline-data.tsx", { width: 900, height: 1400 });
+  await app.waitFor("text:Literal inline: INLINE_OK");
+  await app.waitFor("text:Top inline: 3");
+  await app.waitFor("text:Slot inline: PATCHED_INITIAL");
+  await app.waitFor("text:Inner inline: INNER_TAG");
+  expect(app.texts()).not.toContain("Literal inline: DATA_MISSING");
+  expect(app.texts()).not.toContain("Slot inline: NO_SLOT");
+
+  await app.press("label:RepatchSlot");
+  await app.waitFor("text:Slot inline: PATCHED_NEXT");
+  // Inner node with its own data is unaffected by outer slot patch.
+  await app.waitFor("text:Inner inline: INNER_TAG");
+});
+
 test("action props update store state and inline expressions react", async () => {
   const app = await open("./answer-actions.tsx");
   await app.waitFor("text:Clicks: 0");

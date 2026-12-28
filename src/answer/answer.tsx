@@ -100,6 +100,11 @@ import {
 // Internal runtime
 // ---------------------------------------------------------------------------
 
+interface InlineDataContext {
+  key?: string;
+  data?: () => unknown;
+}
+
 interface AnswerRuntime {
   store: AnswerStore;
   getSpec(name: string): ComponentSpec | undefined;
@@ -114,7 +119,11 @@ interface AnswerRuntime {
   logicActionFunctions(): Record<string, ActionFunction>;
   runCanvasDraw: CanvasRunner;
   reportDiagnostic(diagnostic: Diagnostic): void;
-  renderCustom(node: TextViewCustomNode, surfaceTone?: () => string): JSX.Element;
+  renderCustom(
+    node: TextViewCustomNode,
+    surfaceTone?: () => string,
+    inlineData?: InlineDataContext,
+  ): JSX.Element;
   extensions: MarkdownExtension[];
   onLinkPress(event: TextViewLinkPressEvent): void;
   allowedImageHosts?: readonly string[];
@@ -380,6 +389,7 @@ function NestedDocument(props: {
   rootClass?: ClassInput<string>;
   testID?: string;
   surfaceTone?: () => string;
+  inlineData?: InlineDataContext;
 }) {
   const rootClass = (): string | undefined =>
     resolveClassInput(props.rootClass);
@@ -396,7 +406,7 @@ function NestedDocument(props: {
       links="report"
       onLinkPress={(event) => props.runtime.onLinkPress(event)}
       renderCustom={(node) =>
-        props.runtime.renderCustom(node, props.surfaceTone)
+        props.runtime.renderCustom(node, props.surfaceTone, props.inlineData)
       }
       renderImage={(image, context) => props.runtime.renderImage(image, context)}
       streamingCaret={
@@ -442,6 +452,7 @@ function ExpressionView(props: {
   text: string;
   runtime: AnswerRuntime;
   surfaceTone?: () => string;
+  inlineData?: InlineDataContext;
 }) {
   const toneClass = (): string => {
     const inherited =
@@ -449,7 +460,11 @@ function ExpressionView(props: {
     return inherited.length > 0 ? inherited : "text-foreground";
   };
   const result = computed(() => {
+    const inlineDataFn = props.inlineData?.data;
+    const inlineKey = props.inlineData?.key;
     const scope = props.runtime.store.scope({
+      ...(inlineKey !== undefined ? { key: inlineKey } : {}),
+      data: inlineDataFn !== undefined ? inlineDataFn() : undefined,
       functions: props.runtime.logicExprFunctions(),
     });
     return evaluateSource(props.text, scope, {
@@ -752,6 +767,10 @@ function AnswerNode(props: {
           blocks={blocks}
           runtime={runtime}
           surfaceTone={props.surfaceTone}
+          inlineData={{
+            key: plan.key,
+            data: () => runtime.store.getData(plan.key),
+          }}
         />
       );
     }
@@ -1021,6 +1040,9 @@ function AnswerNode(props: {
     dataAccessor !== undefined
       ? dataAccessor()
       : runtime.store.getData(plan.key);
+  // Inline {expr} inside this node's body shares the same data context as its
+  // attribute expressions (SPEC §3.4); nested child nodes override with their own.
+  const inlineData: InlineDataContext = { key: plan.key, data: dataProp };
   setValue("data", dataProp);
   setValue("state", runtime.store.stateApi);
   setValue("key", plan.key);
@@ -1045,7 +1067,7 @@ function AnswerNode(props: {
     const blocks = nodeBlocks(node);
     setValue(
       "children",
-      <NestedDocument blocks={blocks} runtime={runtime} />,
+      <NestedDocument blocks={blocks} runtime={runtime} inlineData={inlineData} />,
     );
     // Runtime helpers for container implementations (SPEC §5.0): primitives
     // lay out top-level child blocks as flex items and style inline content
@@ -1059,6 +1081,7 @@ function AnswerNode(props: {
         rootClass?: ClassInput<string>;
         testID?: string;
         surfaceTone?: () => string;
+        inlineData?: InlineDataContext;
       },
     ): JSX.Element => (
       <NestedDocument
@@ -1068,6 +1091,7 @@ function AnswerNode(props: {
         rootClass={options?.rootClass}
         testID={options?.testID}
         surfaceTone={options?.surfaceTone}
+        inlineData={options?.inlineData ?? inlineData}
       />
     );
     const renderBlock = (
@@ -1077,10 +1101,11 @@ function AnswerNode(props: {
         rootClass?: ClassInput<string>;
         testID?: string;
         surfaceTone?: () => string;
+        inlineData?: InlineDataContext;
       },
     ): JSX.Element =>
       block.type === "custom"
-        ? runtime.renderCustom(block, options?.surfaceTone)
+        ? runtime.renderCustom(block, options?.surfaceTone, options?.inlineData ?? inlineData)
         : renderBlocks([block], options);
     setValue("blocks", blocks);
     setValue("renderBlocks", renderBlocks);
@@ -1109,6 +1134,7 @@ function dispatchCustomNode(
   node: TextViewCustomNode,
   runtime: AnswerRuntime,
   surfaceTone?: () => string,
+  inlineData?: InlineDataContext,
 ): JSX.Element {
   if (node.name === "expression") {
     return (
@@ -1116,6 +1142,7 @@ function dispatchCustomNode(
         text={node.text ?? ""}
         runtime={runtime}
         surfaceTone={surfaceTone}
+        inlineData={inlineData}
       />
     );
   }
@@ -1133,7 +1160,13 @@ function dispatchCustomNode(
     if (plan === undefined) {
       const blocks = nodeBlocks(node);
       if (blocks.length > 0) {
-        return <NestedDocument blocks={blocks} runtime={runtime} />;
+        return (
+          <NestedDocument
+            blocks={blocks}
+            runtime={runtime}
+            inlineData={inlineData}
+          />
+        );
       }
       const text = node.text ?? "";
       return text.length > 0 ? (
@@ -1164,7 +1197,13 @@ function dispatchCustomNode(
   }
   const blocks = nodeBlocks(node);
   if (blocks.length > 0) {
-    return <NestedDocument blocks={blocks} runtime={runtime} />;
+    return (
+      <NestedDocument
+        blocks={blocks}
+        runtime={runtime}
+        inlineData={inlineData}
+      />
+    );
   }
   const text = node.text ?? "";
   return text.length > 0 ? (
@@ -1627,8 +1666,8 @@ function IntelligentAnswerSession(props: IntelligentAnswerSessionProps) {
     logicActionFunctions: getLogicActionFunctions,
     runCanvasDraw,
     reportDiagnostic,
-    renderCustom: (node, surfaceTone) =>
-      dispatchCustomNode(node, runtime, surfaceTone),
+    renderCustom: (node, surfaceTone, inlineData) =>
+      dispatchCustomNode(node, runtime, surfaceTone, inlineData),
     extensions,
     onLinkPress: handleLinkPress,
     ...(allowedImageHosts !== undefined ? { allowedImageHosts } : {}),
