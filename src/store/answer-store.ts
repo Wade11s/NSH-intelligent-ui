@@ -657,7 +657,7 @@ export class AnswerStore {
   syncSourcePlans(plans: ReadonlyMap<string, NodePlan>): void {
     if (this.disposed) return;
     for (const scheduler of this.schedulers.slice()) {
-      if (typeof scheduler.syncPlans !== "function") continue;
+      if (scheduler == null || typeof scheduler.syncPlans !== "function") continue;
       try {
         scheduler.syncPlans(plans);
       } catch (error) {
@@ -818,15 +818,21 @@ export class AnswerStore {
     // Mark server ownership BEFORE mutating the slot signal: slot subscribers
     // (including in-flight client source schedulers) re-run synchronously during
     // patch() and must already observe isServerPatched() === true to cancel.
-    if (isValidNodeId(frame.key)) this.serverPatchedKeys.add(frame.key);
+    // Roll back the mark if the patch itself is rejected so client fallback can
+    // still fetch an unwritten slot.
+    const validKey = isValidNodeId(frame.key);
+    const wasPatched = validKey && this.serverPatchedKeys.has(frame.key);
+    if (validKey) this.serverPatchedKeys.add(frame.key);
+    let ok = false;
     if (frame.error !== undefined) {
-      return this.patchError(frame.key, frame.error);
+      ok = this.patchError(frame.key, frame.error);
+    } else if ("data" in frame) {
+      ok = this.patch(frame.key, frame.data);
+    } else {
+      this.report(E_FRAME_INVALID, "answer.patch requires data or error");
     }
-    if ("data" in frame) {
-      return this.patch(frame.key, frame.data);
-    }
-    this.report(E_FRAME_INVALID, "answer.patch requires data or error");
-    return false;
+    if (!ok && validKey && !wasPatched) this.serverPatchedKeys.delete(frame.key);
+    return ok;
   }
 
   // -------------------------------------------------------------------------
@@ -1186,7 +1192,7 @@ export class AnswerStore {
 
   private attachSchedulers(): void {
     for (const scheduler of this.schedulers) {
-      if (typeof scheduler.attach !== "function") continue;
+      if (scheduler == null || typeof scheduler.attach !== "function") continue;
       try {
         scheduler.attach(this);
       } catch (error) {
@@ -1200,7 +1206,7 @@ export class AnswerStore {
 
   private disposeSchedulers(): void {
     for (const scheduler of this.schedulers) {
-      if (typeof scheduler.dispose !== "function") continue;
+      if (scheduler == null || typeof scheduler.dispose !== "function") continue;
       try {
         scheduler.dispose();
       } catch {

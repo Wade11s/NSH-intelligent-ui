@@ -169,6 +169,46 @@ test("L1 scheduler lifecycle dedupes instances and node removal aborts in-flight
   s2.dispose();
 });
 
+test("L1 null schedulers ignored, prototype tool names never invoked, rejected patch not server-managed", async () => {
+  const storeNull = createAnswerStore({
+    sources: [null, undefined] as never,
+    sourceScheduler: null as never,
+  });
+  expect(storeNull.hasSourceSchedulers()).toBe(false);
+  storeNull.dispose();
+
+  const sched = new ClientSourceScheduler({ tools: {} });
+  const s = createAnswerStore({ sources: sched });
+  s.pushDelta('<Stat id="p1" source="toString" />\n<Stat id="p2" source="constructor" />');
+  const slot1 = s.getData("p1") as { error?: unknown } | undefined;
+  const slot2 = s.getData("p2") as { error?: unknown } | undefined;
+  expect(typeof slot1?.error).toBe("string");
+  expect(typeof slot2?.error).toBe("string");
+  expect(s.diagnostics().filter((d) => d.code === "W_UNKNOWN_TOOL")).toHaveLength(2);
+  s.dispose();
+
+  // Rejected server answer.patch (oversize data slot) must NOT mark id server-managed.
+  let weatherCalls = 0;
+  const sched2 = new ClientSourceScheduler({
+    tools: {
+      weather: () => {
+        weatherCalls += 1;
+        return { ok: true };
+      },
+    },
+  });
+  const s2 = createAnswerStore({ maxDataSlotBytes: 64, sources: sched2 });
+  s2.ingest({ type: "answer.patch", key: "x", data: "a".repeat(500) });
+  expect(s2.hasData("x")).toBe(false);
+  expect(s2.isServerPatched("x")).toBe(false);
+  s2.pushDelta('<Stat id="x" source="weather" />');
+  expect(weatherCalls).toBe(1);
+  await tick(20);
+  expect(s2.getData("x")).toEqual({ ok: true });
+  expect(s2.isServerPatched("x")).toBe(false);
+  s2.dispose();
+});
+
 test("L2 lab gateway mode fetches state-dependent source args on client without duplicating server-safe static args", async () => {
   const app = await open("./source-gateway-state-args.tsx", { width: 1280, height: 840 });
   await app.waitFor("text:Intelligent UI Lab");

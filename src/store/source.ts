@@ -305,7 +305,12 @@ export class ClientSourceScheduler implements SourceScheduler {
       this.last.set(key, { source: sourceName, fingerprint });
       this.cancel(key);
 
-      const tool = this.tools()[sourceName];
+      const tools = this.tools();
+      // Own-property lookup only: never call Object.prototype members such as
+      // toString/constructor for model-supplied source names (server parity).
+      const tool = Object.prototype.hasOwnProperty.call(tools, sourceName)
+        ? tools[sourceName]
+        : undefined;
       if (typeof tool !== "function") {
         store.report(
           W_UNKNOWN_TOOL,
@@ -400,18 +405,18 @@ export function normalizeSourceSchedulers(
 ): SourceScheduler[] {
   const list: SourceScheduler[] = [];
   const seen = new Set<SourceScheduler>();
-  const add = (item: SourceScheduler | undefined): void => {
-    if (item !== undefined && typeof item === "object" && !seen.has(item)) {
+  const add = (item: SourceScheduler | null | undefined): void => {
+    if (item !== null && item !== undefined && typeof item === "object" && !seen.has(item)) {
       seen.add(item);
       list.push(item);
     }
   };
   if (Array.isArray(sources)) {
     for (const item of sources) add(item as SourceScheduler);
-  } else if (sources !== undefined && typeof sources === "object") {
+  } else if (sources !== undefined && sources !== null && typeof sources === "object") {
     add(sources as SourceScheduler);
   }
-  if (sourceScheduler !== undefined) {
+  if (sourceScheduler !== undefined && sourceScheduler !== null) {
     add(sourceScheduler);
   }
   return list;
