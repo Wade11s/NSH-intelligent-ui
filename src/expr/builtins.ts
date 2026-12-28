@@ -436,13 +436,20 @@ const percentImpl: BuiltinImpl = (args, report) => {
   }
 };
 
-const lenImpl: BuiltinImpl = (args, report) => {
+const lenImpl: BuiltinImpl = (args, report, limits) => {
   if (!expectArgCount("len", args, 1, 1, report)) return undefined;
   const value = args[0];
   if (value === undefined) return undefined;
   if (value === null) return 0;
   if (typeof value === "string" || Array.isArray(value)) return value.length;
-  if (isPlainObject(value)) return Object.keys(value).length;
+  if (isPlainObject(value)) {
+    // Object.keys is O(properties): charge enumeration work against the active
+    // budget so looping len() on a large object aborts locally instead of
+    // running into the host's native JS-call watchdog.
+    const keys = Object.keys(value);
+    limits.spendSteps(Math.ceil(keys.length / 16));
+    return keys.length;
+  }
   report("Function \"len\" expects a string, array, or plain object");
   return undefined;
 };
@@ -499,21 +506,35 @@ const joinImpl: BuiltinImpl = (args, report, limits) => {
   return parts.join(separator);
 };
 
-const lowerImpl: BuiltinImpl = (args, report) => {
-  if (!expectArgCount("lower", args, 1, 1, report)) return undefined;
+function caseConvertImpl(
+  fnName: "lower" | "upper",
+  args: readonly unknown[],
+  report: BuiltinReport,
+  limits: BuiltinLimits,
+  convert: (s: string) => string,
+): string | undefined {
+  if (!expectArgCount(fnName, args, 1, 1, report)) return undefined;
   if (args[0] === undefined) return undefined;
-  const s = stringArg("lower", args[0], report);
+  const s = stringArg(fnName, args[0], report);
   if (s === undefined) return undefined;
-  return s.toLowerCase();
-};
+  if (s.length > limits.maxOutputLength) {
+    report(`Function "${fnName}" input exceeds ${limits.maxOutputLength} characters`);
+    return undefined;
+  }
+  limits.spendSteps(Math.max(1, Math.ceil(s.length / 256)));
+  const out = convert(s);
+  if (out.length > limits.maxOutputLength) {
+    report(`Function "${fnName}" output exceeds ${limits.maxOutputLength} characters`);
+    return undefined;
+  }
+  return out;
+}
 
-const upperImpl: BuiltinImpl = (args, report) => {
-  if (!expectArgCount("upper", args, 1, 1, report)) return undefined;
-  if (args[0] === undefined) return undefined;
-  const s = stringArg("upper", args[0], report);
-  if (s === undefined) return undefined;
-  return s.toUpperCase();
-};
+const lowerImpl: BuiltinImpl = (args, report, limits) =>
+  caseConvertImpl("lower", args, report, limits, (s) => s.toLowerCase());
+
+const upperImpl: BuiltinImpl = (args, report, limits) =>
+  caseConvertImpl("upper", args, report, limits, (s) => s.toUpperCase());
 
 const strImpl: BuiltinImpl = (args, report, limits) => {
   if (!expectArgCount("str", args, 1, 1, report)) return undefined;
@@ -521,7 +542,7 @@ const strImpl: BuiltinImpl = (args, report, limits) => {
   return safeToString(args[0], report, limits);
 };
 
-const numImpl: BuiltinImpl = (args, report) => {
+const numImpl: BuiltinImpl = (args, report, limits) => {
   if (!expectArgCount("num", args, 1, 1, report)) return undefined;
   const value = args[0];
   if (value === undefined) return undefined;
@@ -535,6 +556,11 @@ const numImpl: BuiltinImpl = (args, report) => {
   if (typeof value === "boolean") return value ? 1 : 0;
   if (value === null) return 0;
   if (typeof value === "string") {
+    if (value.length > limits.maxOutputLength) {
+      report(`Function "num" string exceeds ${limits.maxOutputLength} characters`);
+      return undefined;
+    }
+    limits.spendSteps(Math.max(1, Math.ceil(value.length / 256)));
     const trimmed = value.trim();
     if (trimmed.length === 0) {
       report("Function \"num\" cannot parse an empty string");

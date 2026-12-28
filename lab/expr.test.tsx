@@ -1080,6 +1080,30 @@ test("action expression evaluation failures do not mutate state or invoke effect
   expect(callResult.diagnostics[0].code).toBe(W_EXPR_EVAL);
 });
 
+test("builtins enforce output length and step budgets on string/object work", () => {
+  const small = evaluateSource("[len(data.a), len(data.s), len(data.o), upper(data.s), lower(data.s), num(' 12.5 ')]", makeScope({
+    data: { a: [1, 2, 3], s: "AbC", o: { a: 1, b: 2 } },
+  }));
+  expect(small.ok).toBe(true);
+  expect(small.value).toEqual([3, 3, 2, "ABC", "abc", 12.5]);
+
+  const longStr = evaluateSource("upper(data.s)", makeScope({ data: { s: "x".repeat(5000) } }));
+  expect(longStr.ok).toBe(false);
+  expect(longStr.value).toBeUndefined();
+
+  const lowerLong = evaluateSource("lower(data.s)", makeScope({ data: { s: "X".repeat(5000) } }));
+  expect(lowerLong.ok).toBe(false);
+
+  const numLong = evaluateSource("num(data.s)", makeScope({ data: { s: "9".repeat(5000) } }));
+  expect(numLong.ok).toBe(false);
+
+  const bigObj: Record<string, number> = {};
+  for (let i = 0; i < 20000; i++) bigObj["p" + i] = i;
+  const lenBudget = evaluateSource("len(data.o)", makeScope({ data: { o: bigObj } }), { maxSteps: 100 });
+  expect(lenBudget.ok).toBe(false);
+  expect(lenBudget.diagnostics.some((d) => d.code === E_EXPR_BUDGET)).toBe(true);
+});
+
 test("hardened nsh test VM blocks ambient dynamic code", () => {
   expect(() => (0, eval)("1 + 1")).toThrow();
   expect(() => Function("return 1")()).toThrow();
