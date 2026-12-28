@@ -622,6 +622,28 @@ test("checkAnswer flags Canvas commands in non-draw logic actions", () => {
     '```logic\nfunction addOne() { set("n", state.n + 1); }\n```\n<Button label="Inc" onPress={() => addOne()} />',
   );
   expect(pureAction.diagnostics).toEqual([]);
+
+  // Dual-use draw function also called from an action (action AST function node, or seq) is flagged.
+  const paintLogic = 'function paint() { rect(0,0,5,5,{ fill: "primary" }); }';
+  for (const handler of ['() => paint()', 'paint()', "seq(paint(), set('x', 1))"]) {
+    const dual = checkAnswer(
+      '```logic\n' + paintLogic + '\n```\n<Canvas draw="paint" label="C" />\n<Button label="Go" onPress={' + handler + '} />',
+    );
+    expect(hasCode(dual.diagnostics, "W_LOGIC_WRITE_IN_EXPR")).toBe(true);
+  }
+
+  // Logic function shadowing a Canvas command name resolves to logic function, not command.
+  const shadowed = checkAnswer(
+    '```logic\nfunction clear(x) { return x + 1; }\nfunction go() { return clear(1); }\n```\n<Button label="Go" onPress={() => go()} />',
+  );
+  expect(hasCode(shadowed.diagnostics, "W_LOGIC_WRITE_IN_EXPR")).toBe(false);
+  expect(shadowed.diagnostics).toEqual([]);
+
+  // Recursive cycle where Canvas command appears after cycle edge still resolved via fixed-point.
+  const cyclic = checkAnswer(
+    '```logic\nfunction a() { b(); }\nfunction b() { a(); clear("primary"); }\n```\n<Button label="Go" onPress={() => a()} />',
+  );
+  expect(hasCode(cyclic.diagnostics, "W_LOGIC_WRITE_IN_EXPR")).toBe(true);
 });
 
 test("checkAnswer validates unknown logic calls and read-only inline purity", () => {

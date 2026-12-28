@@ -678,44 +678,65 @@ function scanCanvasDrawFunction(
   scan(rootName);
 }
 
-function usesCanvasCommand(
-  name: string,
+/**
+ * Exact monotone fixed-point set of logic functions that call a Canvas command
+ * (directly or transitively), respecting logic-function shadowing of command
+ * names and terminating cleanly on recursive cycles.
+ */
+function computeCanvasCommandUsage(
   functionMap: ReadonlyMap<string, LogicFunctionDecl>,
-  cache: Map<string, boolean>,
-  visiting: Set<string>,
-): boolean {
-  const cached = cache.get(name);
-  if (cached !== undefined) return cached;
-  if (visiting.has(name)) return false;
-  const fn = functionMap.get(name);
-  if (fn === undefined) return false;
-  visiting.add(name);
-  let found = false;
-  walkLogicBlock(
-    fn.body,
-    (root) => {
-      walkExprAst(root, (node) => {
-        if (found || node.kind !== "call") return;
-        const target = callTargetOf(node);
-        if (target.name === undefined) return;
-        if (CANVAS_COMMAND_SET.has(target.name)) {
-          found = true;
-          return;
+): Map<string, boolean> {
+  const directCanvas = new Set<string>();
+  const logicCallees = new Map<string, Set<string>>();
+  for (const fn of functionMap.values()) {
+    const callees = new Set<string>();
+    let callsCanvas = false;
+    walkLogicBlock(
+      fn.body,
+      (root) => {
+        walkExprAst(root, (node) => {
+          if (node.kind !== "call") return;
+          const target = callTargetOf(node);
+          if (target.name === undefined) return;
+          // Runtime buildExprFunctions resolves logic functions before Canvas
+          // command bindings, so functionMap membership wins on shadowed names.
+          if (functionMap.has(target.name)) {
+            callees.add(target.name);
+          } else if (CANVAS_COMMAND_SET.has(target.name)) {
+            callsCanvas = true;
+          }
+        });
+      },
+      () => {},
+      () => {},
+    );
+    logicCallees.set(fn.name, callees);
+    if (callsCanvas) directCanvas.add(fn.name);
+  }
+
+  const uses = new Map<string, boolean>();
+  for (const name of functionMap.keys()) uses.set(name, directCanvas.has(name));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const name of functionMap.keys()) {
+      if (uses.get(name) === true) continue;
+      const callees = logicCallees.get(name);
+      if (callees === undefined) continue;
+      let any = false;
+      for (const callee of callees) {
+        if (uses.get(callee) === true) {
+          any = true;
+          break;
         }
-        if (
-          functionMap.has(target.name) &&
-          usesCanvasCommand(target.name, functionMap, cache, visiting)
-        ) {
-          found = true;
-        }
-      });
-    },
-    () => {},
-    () => {},
-  );
-  visiting.delete(name);
-  cache.set(name, found);
-  return found;
+      }
+      if (any) {
+        uses.set(name, true);
+        changed = true;
+      }
+    }
+  }
+  return uses;
 }
 
 function expandLogicReachable(
@@ -758,14 +779,13 @@ function validateLogicFunctionReferences(
   nonCanvasLogicReachable: ReadonlySet<string>,
   emit: (diagnostic: Diagnostic) => void,
 ): void {
-  const canvasCache = new Map<string, boolean>();
-  const canvasVisiting = new Set<string>();
+  const canvasUsage = computeCanvasCommandUsage(functionMap);
   for (const fn of functionMap.values()) {
     // Functions called outside Canvas draw mode (including dual-use functions
     // also used from <Canvas draw>) may not execute Canvas commands.
     const outsideDraw =
       !canvasReachable.has(fn.name) || nonCanvasLogicReachable.has(fn.name);
-    if (outsideDraw && usesCanvasCommand(fn.name, functionMap, canvasCache, canvasVisiting)) {
+    if (outsideDraw && canvasUsage.get(fn.name) === true) {
       emit(
         createDiagnostic(
           W_LOGIC_WRITE_IN_EXPR,
@@ -1315,7 +1335,16 @@ export function checkAnswer(
           collectLogicRoot(attr.ast);
         }
         if (attr.action !== undefined) {
-          walkActionNode(attr.action.ast, collectLogicRoot);
+          walkActionNode(
+            attr.action.ast,
+            collectLogicRoot,
+            (actionNode) => {
+              // Action AST function nodes carry callee in name (e.g. `() => draw()`).
+              if (actionNode.kind === "function" && functionMap.has(actionNode.name)) {
+                nonCanvasLogicRoots.add(actionNode.name);
+              }
+            },
+          );
         }
       }
       if (attr.kind === "expr" && attr.ast !== undefined) {
