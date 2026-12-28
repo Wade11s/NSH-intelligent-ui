@@ -731,6 +731,7 @@ function AnswerNode(props: {
   node: TextViewCustomNode;
   runtime: AnswerRuntime;
   surfaceTone?: () => string;
+  parentInlineData?: InlineDataContext;
 }) {
   const plan = props.plan;
   const node = props.node;
@@ -1040,9 +1041,23 @@ function AnswerNode(props: {
     dataAccessor !== undefined
       ? dataAccessor()
       : runtime.store.getData(plan.key);
-  // Inline {expr} inside this node's body shares the same data context as its
-  // attribute expressions (SPEC §3.4); nested child nodes override with their own.
-  const inlineData: InlineDataContext = { key: plan.key, data: dataProp };
+  // Inline {expr} inside this node's body sees the same slot `data` value as its
+  // attribute expressions (store.getData(plan.key), SPEC §3.4). Inline-only leaf
+  // typography without its own data/source binding inherits the parent node's
+  // context (so <Box data=...><Text>{data.x}</Text></Box> works); data-bearing
+  // nodes establish their own boundary for their body.
+  const ownInlineData: InlineDataContext = {
+    key: plan.key,
+    data: () => runtime.store.getData(plan.key),
+  };
+  const isInlineLeafWithoutData =
+    spec?.children === "inline" &&
+    !hasOwn(plan.attrs, "data") &&
+    plan.source === undefined;
+  const inlineData: InlineDataContext =
+    isInlineLeafWithoutData && props.parentInlineData !== undefined
+      ? props.parentInlineData
+      : ownInlineData;
   setValue("data", dataProp);
   setValue("state", runtime.store.stateApi);
   setValue("key", plan.key);
@@ -1191,6 +1206,7 @@ function dispatchCustomNode(
           node={node}
           runtime={runtime}
           surfaceTone={surfaceTone}
+          parentInlineData={inlineData}
         />
       </ErrorBoundary>
     );
