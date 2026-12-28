@@ -112,6 +112,26 @@ test("inline literal fallback cannot spoof IUINode/IUIGroup markers or remount p
   expect(disabledTexts.join("\n")).not.toContain("W_EXPR_EVAL");
 });
 
+test("inline {data...} expressions match attribute slot data and inherit into Text children", async () => {
+  const app = await open("./answer-inline-data.tsx", { width: 900, height: 1600 });
+  await app.waitFor("text:Top inline: 3");
+  await app.waitFor("text:Slot inline: PATCHED_INITIAL");
+  await app.waitFor("text:Inner inline: INNER_SLOT_TAG");
+  await app.waitFor("text:Text child: PATCHED_INITIAL");
+  // Explicit data prop does not diverge inline from attribute scope data (both slot data).
+  await app.waitFor("text:Both inline: SLOT_FOO");
+  expect(app.texts()).toContain("SLOT_FOO");
+  expect(app.texts()).not.toContain("NO_TITLE");
+  // Absent slot falls back cleanly without throwing.
+  await app.waitFor("text:NoSlot inline: CLEAN_NO_SLOT");
+
+  await app.press("label:RepatchSlot");
+  await app.waitFor("text:Slot inline: PATCHED_NEXT");
+  await app.waitFor("text:Text child: PATCHED_NEXT");
+  // Inner node with its own slot stays bound to its own data on outer patch.
+  await app.waitFor("text:Inner inline: INNER_SLOT_TAG");
+});
+
 test("action props update store state and inline expressions react", async () => {
   const app = await open("./answer-actions.tsx");
   await app.waitFor("text:Clicks: 0");
