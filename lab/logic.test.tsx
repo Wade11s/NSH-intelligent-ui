@@ -950,6 +950,58 @@ test("IntelligentAnswer compiles logic blocks and wires expr/action calls", asyn
   await app.waitFor("text:Clicks: 2");
 });
 
+test("builtin len/upper/lower/num stay inside logic budget without host watchdog escape", () => {
+  // 120,000-key plain object (under 1 MiB JSON) previously ran ~1.2s+ per 5,000-step
+  // loop in native code and tripped NSH's 2000 ms uncatchable call watchdog.
+  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_$";
+  const bigObj: Record<string, number> = {};
+  for (let i = 0; i < 120000; i++) {
+    bigObj[alpha[i & 63] + alpha[(i >> 6) & 63] + alpha[(i >> 12) & 63]] = i;
+  }
+  const runtime = new LogicRuntime();
+  runtime.registerBlock(`
+    function hammerLen(o) { let i = 0; while (i < 1000000) { let n = len(o); i += 1; } return i; }
+    function hammerUpper(s) { let i = 0; while (i < 100000) { let t = upper(s); i += 1; } return i; }
+    function hammerLower(s) { let i = 0; while (i < 100000) { let t = lower(s); i += 1; } return i; }
+    function hammerNum(s) { let i = 0; while (i < 100000) { let t = num(s); i += 1; } return i; }
+  `);
+
+  const lenStart = performance.now();
+  const lenResult = runtime.invokeSync("hammerLen", [bigObj], { mode: "readonly" });
+  const lenElapsed = performance.now() - lenStart;
+  expect(lenResult.ok).toBe(false);
+  expect(hasCode(lenResult.diagnostics, E_LOGIC_BUDGET)).toBe(true);
+  expect(lenElapsed).toBeLessThan(500);
+
+  const bigText = "ß".repeat(200000);
+  for (const fn of ["hammerUpper", "hammerLower"] as const) {
+    const start = performance.now();
+    const r = runtime.invokeSync(fn, [bigText], { mode: "readonly" });
+    expect(r.ok).toBe(false);
+    expect(performance.now() - start).toBeLessThan(200);
+  }
+
+  const numStart = performance.now();
+  const numRes = runtime.invokeSync("hammerNum", ["1".repeat(5000)], { mode: "readonly" });
+  expect(numRes.ok).toBe(false);
+  expect(performance.now() - numStart).toBeLessThan(200);
+
+  // Small-to-moderate intermediate case expansion (input <= maxOutputLength but
+  // output > maxOutputLength, e.g. 'ß' expands 2x) is also rejected.
+  const expandStart = performance.now();
+  const expandRes = runtime.invokeSync("hammerUpper", ["ß".repeat(3000)], { mode: "readonly" });
+  expect(expandRes.ok).toBe(false);
+  expect(performance.now() - expandStart).toBeLessThan(200);
+
+  // Normal small inputs remain unchanged.
+  const small = runtime.invokeSync("hammerLen", [{ a: 1, b: 2 }], { mode: "readonly", budget: { maxLogicSteps: 5000 } });
+  expect(small.ok).toBe(false); // still an infinite loop, bounded by steps
+  const upperSmall = new LogicRuntime();
+  upperSmall.registerBlock("function u(s) { return upper(s); }\nfunction l(s) { return lower(s); }");
+  expect(upperSmall.invokeSync("u", ["abc"], { mode: "readonly" }).value).toBe("ABC");
+  expect(upperSmall.invokeSync("l", ["ABC"], { mode: "readonly" }).value).toBe("abc");
+});
+
 test("IntelligentAnswer allowLogic=false keeps logic blocks hidden and disables functions", async () => {
   const app = await open("./logic-disabled.tsx");
   await app.waitFor("text:Secret: none");
