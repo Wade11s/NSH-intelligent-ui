@@ -33,13 +33,13 @@ import {
 } from "../../src/prompt/index.tsx";
 import {
   StreamLexer,
+  STREAM_DEFAULT_MAX_ANSWER_CHARS,
   type NodePlan,
   type SpecInput,
 } from "../../src/stream/stream-lexer.ts";
 import type { ExprAst } from "../../src/expr/ast.ts";
 import { isServerSafeSourceArgs } from "../../src/expr/source-args.ts";
 import type { Frame } from "../../src/protocol/frames.ts";
-import { DiagnosticCollector } from "../../src/protocol/diagnostics.ts";
 
 export interface SourceTagEvent {
   /** Stable StreamLexer plan key for the node (explicit id when valid). */
@@ -161,7 +161,18 @@ export class AnswerCompilerPass {
   finish(): CheckAnswerResult {
     const specs = this.options.specs ?? builtinSpecs();
     const snap = this.lexer.finalize();
-    const result = checkAnswer(this.lexer.raw, {
+    // StreamLexer.raw retains at most maxAnswerChars chars. When overflowed,
+    // pass a 1-char sentinel so checkAnswer's own inner StreamLexer (> cap)
+    // triggers its native truncation path, E_ANSWER_TOO_LARGE diagnostic,
+    // stats.truncated and stats.valid/error counts without manual stat math;
+    // checkAnswer slices input back to exact maxAnswerChars before scanning.
+    const effectiveMaxChars =
+      this.options.maxAnswerChars ?? STREAM_DEFAULT_MAX_ANSWER_CHARS;
+    const textForCheck =
+      snap.truncated && this.lexer.raw.length === effectiveMaxChars
+        ? `${this.lexer.raw} `
+        : this.lexer.raw;
+    return checkAnswer(textForCheck, {
       specs,
       ...(this.options.tools !== undefined ? { tools: this.options.tools } : {}),
       ...(this.options.allowInlineExpressions !== undefined
@@ -170,49 +181,12 @@ export class AnswerCompilerPass {
       ...(this.options.allowLogic !== undefined
         ? { allowLogic: this.options.allowLogic }
         : {}),
-      ...(this.options.maxAnswerChars !== undefined
-        ? { maxAnswerChars: this.options.maxAnswerChars }
-        : {}),
+      maxAnswerChars: effectiveMaxChars,
       ...(this.options.maxNodes !== undefined
         ? { maxNodes: this.options.maxNodes }
         : {}),
       ...(this.options.budget !== undefined ? { budget: this.options.budget } : {}),
     });
-    // StreamLexer.raw retains at most maxAnswerChars chars; merge the lexer's
-    // capped snapshot diagnostics (including E_ANSWER_TOO_LARGE on overflow)
-    // so trace/strict validation and stats.truncated stay accurate without
-    // holding unbounded text.
-    if (!snap.truncated && snap.diagnostics.length === 0) return result;
-    const collector = new DiagnosticCollector(
-      this.options.budget?.maxDiagnostics ?? 100,
-    );
-    for (const diagnostic of result.diagnostics) collector.add(diagnostic);
-    for (const diagnostic of snap.diagnostics) collector.add(diagnostic);
-    const diagnostics = collector.list();
-    let error = 0;
-    let warning = 0;
-    let info = 0;
-    for (const diagnostic of diagnostics) {
-      if (diagnostic.severity === "error") error += 1;
-      else if (diagnostic.severity === "warning") warning += 1;
-      else info += 1;
-    }
-    return {
-      ...result,
-      diagnostics,
-      stats: {
-        ...result.stats,
-        truncated: result.stats.truncated || snap.truncated,
-        diagnostics: {
-          total: diagnostics.length + collector.suppressedCount,
-          retained: diagnostics.length,
-          suppressed: collector.suppressedCount,
-          error,
-          warning,
-          info,
-        },
-      },
-    };
   }
 }
 

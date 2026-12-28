@@ -1529,6 +1529,34 @@ describe("compiler pass, traces, and validate=strict", () => {
     });
   });
 
+  test("validate=strict still rejects oversized answers with bounded StreamLexer buffer", async () => {
+    await withGateway(
+      async ({ fake, gateway, tmpDir }) => {
+        fake.handler = () =>
+          new Response(
+            scriptedSse([{ content: "A".repeat(400) }, { finish: "stop" }]),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } },
+          );
+        const frames = await collectFrames(
+          await postAnswer(gateway.url, BASIC_BODY, "?validate=strict"),
+        );
+        const err = frames.find((f) => f.type === "answer.error");
+        expect(err).toBeDefined();
+        if (err !== undefined && err.type === "answer.error") {
+          expect(err.code).toBe("E_ANSWER_INVALID");
+        }
+        const done = frames[frames.length - 1];
+        expect(done.type).toBe("answer.done");
+        if (done.type === "answer.done") expect(done.finishReason).toBe("error");
+        const lines = traceFiles(tmpDir).map((f) => readTraceLines(f));
+        const diag = findDiagnosticsLine(lines[lines.length - 1]);
+        expect(diag.stats.valid).toBe(false);
+        expect(diag.stats.truncated).toBe(true);
+      },
+      { compilerOptions: { maxAnswerChars: 100 } },
+    );
+  });
+
   test("strict accepts valid answers normally", async () => {
     await withGateway(async ({ fake, gateway }) => {
       fake.handler = () =>

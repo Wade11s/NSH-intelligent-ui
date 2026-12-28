@@ -522,7 +522,7 @@ const AUTOLINK_EMAIL_INNER_RE = /^[^@\s<>]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-
 /** True when `<...>` at `start` is a CommonMark URI or email autolink. */
 function isMarkdownAutolinkAt(raw: string, start: number): boolean {
   const close = raw.indexOf(">", start + 1);
-  if (close < 0 || close - start > 512) return false;
+  if (close < 0 || close - start > 4096) return false;
   const inner = raw.slice(start + 1, close);
   return AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner);
 }

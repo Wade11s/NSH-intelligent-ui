@@ -125,6 +125,11 @@ describe("AnswerCompilerPass", () => {
     const result = pass.finish();
     expect(result.stats.truncated).toBe(true);
     expect(result.diagnostics.some((d) => d.code === "E_ANSWER_TOO_LARGE")).toBe(true);
+    expect(result.stats.valid).toBe(false);
+    expect(result.stats.diagnostics.retained).toBe(result.diagnostics.length);
+    expect(result.stats.diagnostics.total).toBeGreaterThanOrEqual(
+      result.stats.diagnostics.retained,
+    );
   });
 
   test("tools option validates source names", () => {
