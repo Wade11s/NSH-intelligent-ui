@@ -291,7 +291,8 @@ export async function streamAnswerFromGateway(
     const readOptions: {
       signal?: AbortSignal;
       onDiagnostic?: (diagnostic: Diagnostic) => void;
-    } = {};
+      throwOnStreamError?: boolean;
+    } = { throwOnStreamError: true };
     if (options.signal !== undefined) readOptions.signal = options.signal;
     if (options.onDiagnostic !== undefined) readOptions.onDiagnostic = options.onDiagnostic;
     for await (const frame of readAnswerFrames(response, readOptions)) {
@@ -314,6 +315,12 @@ export async function streamAnswerFromGateway(
   const aborted = options.signal?.aborted === true;
   if (aborted) {
     return { ...state, finishReason: state.finishReason ?? "abort", aborted: true };
+  }
+  // A gateway answer stream must terminate with answer.done or answer.error.
+  // Premature EOF (clean close without a terminal frame) must never be reported
+  // as a normal "stop" completion (SPEC §7.2).
+  if (state.finishReason === undefined && !state.hadError) {
+    throw new Error("Gateway /answer SSE stream ended before answer.done");
   }
   return { ...state, aborted: false };
 }

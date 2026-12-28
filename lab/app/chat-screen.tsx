@@ -488,10 +488,14 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
           signal: controller.signal,
           fetchImpl,
           onFrame: onStreamFrame,
+          onDiagnostic: (diagnostic) => {
+            manager.getStore(assistantId)?.reportDiagnostic(diagnostic);
+          },
         });
         if (controller.signal.aborted) {
           manager.finishMessage(assistantId, "abort");
-        } else {
+        } else if (manager.getStore(assistantId)?.streaming() !== false) {
+          // Skip a redundant finish if a terminal frame already finalized the store.
           manager.finishMessage(
             assistantId,
             result.finishReason ?? (result.hadError ? "error" : "stop"),

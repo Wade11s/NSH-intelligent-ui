@@ -697,6 +697,50 @@ test("readAnswerFrames reads Response-like bodies and async iterables with arbit
   expect(streamed).toEqual(frames);
 });
 
+test("readAnswerFrames throwOnStreamError rethrows transport failures but still diagnoses them", async () => {
+  const delta: Frame = { type: "answer.delta", text: "partial" };
+  const makeSource = () => {
+    let sent = false;
+    return {
+      body: new ReadableStream<SseChunk>({
+        pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(`data: ${encodeFrame(delta)}\n\n`);
+          } else {
+            controller.error(new Error("socket reset probe"));
+          }
+        },
+      }),
+    };
+  };
+
+  // Default non-throwing contract: partial frames yielded, diagnostic reported.
+  const defaultDiags: Diagnostic[] = [];
+  const defaultFrames: Frame[] = [];
+  for await (const frame of readAnswerFrames(makeSource(), { onDiagnostic: (d) => defaultDiags.push(d) })) {
+    defaultFrames.push(frame);
+  }
+  expect(defaultFrames).toEqual([delta]);
+  expect(defaultDiags.some((d) => d.code === E_FRAME_INVALID)).toBe(true);
+
+  // Opt-in strict transport contract: throws after reporting diagnostic.
+  const strictDiags: Diagnostic[] = [];
+  let failure = "";
+  try {
+    for await (const _frame of readAnswerFrames(makeSource(), {
+      throwOnStreamError: true,
+      onDiagnostic: (d) => strictDiags.push(d),
+    })) {
+      // drain
+    }
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  }
+  expect(failure).toContain("socket reset probe");
+  expect(strictDiags.some((d) => d.code === E_FRAME_INVALID)).toBe(true);
+});
+
 test("readAnswerFrames reports invalid SSE data and yields subsequent valid frames", async () => {
   const delta: Frame = { type: "answer.delta", text: "valid" };
   const sse = `data: {bad json}\n\ndata: ${encodeFrame(delta)}\n\n`;
