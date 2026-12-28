@@ -622,6 +622,34 @@ test("L1 transport rejects mid-stream failures and premature EOF, preserves abor
   });
   expect(errRes.hadError).toBe(true);
   expect(errRes.finishReason).toBe("error");
+
+  // answer.error WITHOUT a following answer.done must not trip premature-EOF throw.
+  const errorOnlyFetch: FetchLike = async () => new Response(
+    `data: ${JSON.stringify(errorFrame)}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const errOnlyRes = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    fetchImpl: errorOnlyFetch,
+    onFrame: () => {},
+  });
+  expect(errOnlyRes.hadError).toBe(true);
+  expect(errOnlyRes.aborted).toBe(false);
+
+  // answer.done with finishReason "length" is a clean terminal completion.
+  const lengthDoneFetch: FetchLike = async () => new Response(
+    `data: ${JSON.stringify({ type: "answer.done", finishReason: "length" })}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const lenRes = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    fetchImpl: lengthDoneFetch,
+    onFrame: () => {},
+  });
+  expect(lenRes.finishReason).toBe("length");
+  expect(lenRes.hadError).toBe(false);
 });
 
 test("L2 gateway stream socket reset marks message error and re-enables Send", async () => {
