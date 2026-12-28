@@ -14,6 +14,10 @@ import {
 import {
   builtinSpecs as rootBuiltinSpecs,
   checkAnswer as rootCheckAnswer,
+  CANVAS_COLOR_TOKENS,
+  isValidCanvasColorValue,
+  isValidCanvasRadius,
+  isValidCanvasStrokeWidth,
 } from "nsh-intelligent-ui";
 
 function hasCode(diagnostics: readonly Diagnostic[], code: string): boolean {
@@ -535,6 +539,89 @@ test("checkAnswer validates Canvas draw references, labels and token colors", ()
     '```logic\nfunction helper() {\n  nope();\n}\nfunction draw() {\n  helper();\n}\n```\n\n<Canvas draw="draw" label="Chart" />',
   );
   expect(hasCode(helperUnknown.diagnostics, "W_CANVAS_INVALID")).toBe(true);
+});
+
+test("checkAnswer Canvas static validation shares runtime token/range rules", () => {
+  // Pure shared helpers and recorder token list are the exact same source.
+  for (const token of CANVAS_COLOR_TOKENS) {
+    expect(isValidCanvasColorValue(token, false)).toBe(true);
+    expect(isValidCanvasColorValue(token, true)).toBe(true);
+  }
+  expect(isValidCanvasColorValue("none", true)).toBe(true);
+  expect(isValidCanvasColorValue("none", false)).toBe(false);
+  expect(isValidCanvasColorValue("totally-not-a-token", true)).toBe(false);
+  expect(isValidCanvasStrokeWidth(1)).toBe(true);
+  expect(isValidCanvasStrokeWidth(8)).toBe(true);
+  expect(isValidCanvasStrokeWidth(0)).toBe(false);
+  expect(isValidCanvasStrokeWidth(9)).toBe(false);
+  expect(isValidCanvasRadius(0)).toBe(true);
+  expect(isValidCanvasRadius(24)).toBe(true);
+  expect(isValidCanvasRadius(-1)).toBe(false);
+  expect(isValidCanvasRadius(25)).toBe(false);
+
+  const unknownToken = checkAnswer(
+    '```logic\nfunction draw() { clear("totally-not-a-token"); }\n```\n<Canvas draw="draw" label="MyCanvas" height={80} />',
+  );
+  expect(hasCode(unknownToken.diagnostics, "W_CANVAS_INVALID")).toBe(true);
+
+  const badTextNone = checkAnswer(
+    '```logic\nfunction draw() { text(2, 4, "Hi", { fill: "none" }); }\n```\n<Canvas draw="draw" label="C" />',
+  );
+  expect(hasCode(badTextNone.diagnostics, "W_CANVAS_INVALID")).toBe(true);
+
+  for (const colorTokens of ["accent", "chart-5", "sidebar-ring", "muted-foreground"]) {
+    const ok = checkAnswer(
+      '```logic\nfunction draw() { rect(0, 0, 10, 10, { fill: "' + colorTokens + '", stroke: "' + colorTokens + '" }); }\n```\n<Canvas draw="draw" label="C" />',
+    );
+    expect(hasCode(ok.diagnostics, "W_CANVAS_INVALID")).toBe(false);
+  }
+
+  for (const badSnippet of [
+    'rect(0,0,10,10,{ strokeWidth: 0 });',
+    'line(0,0,5,5,{ strokeWidth: 99 });',
+    'rect(0,0,10,10,{ radius: -1 });',
+    'rect(0,0,10,10,{ radius: 50 });',
+    'circle(1,1,-3);',
+  ]) {
+    const bad = checkAnswer(
+      '```logic\nfunction draw() { ' + badSnippet + ' }\n```\n<Canvas draw="draw" label="C" />',
+    );
+    expect(hasCode(bad.diagnostics, "W_CANVAS_INVALID")).toBe(true);
+  }
+
+  const boundaryRanges = checkAnswer(
+    '```logic\nfunction draw() { rect(0,0,10,10,{ strokeWidth: 8, radius: 24 }); circle(1,1,0,{ strokeWidth: 1 }); }\n```\n<Canvas draw="draw" label="C" />',
+  );
+  expect(hasCode(boundaryRanges.diagnostics, "W_CANVAS_INVALID")).toBe(false);
+
+  const dynamicBounds = checkAnswer(
+    '```logic\nfunction draw(w, sw, r) { rect(0,0,w,10,{ strokeWidth: sw, radius: r, fill: state.c }); }\n```\n<Canvas draw="draw" label="C" />',
+  );
+  expect(hasCode(dynamicBounds.diagnostics, "W_CANVAS_INVALID")).toBe(false);
+});
+
+test("checkAnswer flags Canvas commands in non-draw logic actions", () => {
+  const direct = checkAnswer(
+    '```logic\nfunction go() { set("ran", 1); clear("background"); }\n```\n<Button label="Go" onPress={() => go()} />',
+  );
+  expect(direct.diagnostics.filter((d) => d.code === "W_LOGIC_WRITE_IN_EXPR")).toHaveLength(1);
+
+  const indirect = checkAnswer(
+    '```logic\nfunction paintHelper() { rect(0,0,5,5,{ fill: "primary" }); }\nfunction onClick() { paintHelper(); }\n```\n<Button label="Go" onPress={() => onClick()} />',
+  );
+  expect(hasCode(indirect.diagnostics, "W_LOGIC_WRITE_IN_EXPR")).toBe(true);
+
+  // Pure draw helper only reachable from Canvas draw must NOT be flagged.
+  const drawOnly = checkAnswer(
+    '```logic\nfunction paintHelper() { rect(0,0,5,5,{ fill: "primary" }); }\nfunction drawMain() { paintHelper(); }\n```\n<Canvas draw="drawMain" label="Canvas" />',
+  );
+  expect(drawOnly.diagnostics).toEqual([]);
+
+  // Pure non-Canvas action logic without Canvas commands passes.
+  const pureAction = checkAnswer(
+    '```logic\nfunction addOne() { set("n", state.n + 1); }\n```\n<Button label="Inc" onPress={() => addOne()} />',
+  );
+  expect(pureAction.diagnostics).toEqual([]);
 });
 
 test("checkAnswer validates unknown logic calls and read-only inline purity", () => {

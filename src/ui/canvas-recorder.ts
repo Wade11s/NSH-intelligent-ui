@@ -27,43 +27,14 @@ import {
 import type { LogicStateApi } from "../logic/interpreter";
 import type { LogicRuntime } from "../logic/registry";
 import type { CanvasRunner } from "../answer/types";
+import {
+  CANVAS_COLOR_TOKENS,
+  isCanvasColorToken,
+  isValidCanvasRadius,
+  isValidCanvasStrokeWidth,
+} from "../logic/canvas-rules";
 
-/** Theme color tokens a Canvas command may name (SPEC §6 semantic tokens). */
-export const CANVAS_COLOR_TOKENS: readonly string[] = Object.freeze([
-  "accent",
-  "accent-foreground",
-  "background",
-  "border",
-  "card",
-  "card-foreground",
-  "chart-1",
-  "chart-2",
-  "chart-3",
-  "chart-4",
-  "chart-5",
-  "destructive",
-  "foreground",
-  "input",
-  "muted",
-  "muted-foreground",
-  "popover",
-  "popover-foreground",
-  "primary",
-  "primary-foreground",
-  "ring",
-  "secondary",
-  "secondary-foreground",
-  "sidebar",
-  "sidebar-accent",
-  "sidebar-accent-foreground",
-  "sidebar-border",
-  "sidebar-foreground",
-  "sidebar-primary",
-  "sidebar-primary-foreground",
-  "sidebar-ring",
-]);
-
-const CANVAS_COLOR_TOKEN_SET = new Set<string>(CANVAS_COLOR_TOKENS);
+export { CANVAS_COLOR_TOKENS, isCanvasColorToken };
 
 export type CanvasTextSize = "xs" | "sm" | "base" | "lg";
 export type CanvasTextWeight = "normal" | "medium" | "semibold" | "bold";
@@ -201,11 +172,6 @@ function hasOwn(record: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key);
 }
 
-/** True when `value` is a theme token name accepted by Canvas commands. */
-export function isCanvasColorToken(value: unknown): value is string {
-  return typeof value === "string" && CANVAS_COLOR_TOKEN_SET.has(value);
-}
-
 /**
  * Resolve a theme token name to a concrete color string through `token()`.
  * Unknown names fall back to `foreground`/`background` so execution never
@@ -272,14 +238,14 @@ function requireColor(
 }
 
 function requireStrokeWidth(value: unknown, op: string): number {
-  if (!isFiniteNumber(value) || value < 1 || value > 8) {
+  if (typeof value !== "number" || !isValidCanvasStrokeWidth(value)) {
     invalid(`${op}() strokeWidth must be 1-8`, { command: op, option: "strokeWidth" });
   }
   return value;
 }
 
 function requireRadius(value: unknown, op: string): number {
-  if (!isFiniteNumber(value) || value < 0 || value > 24) {
+  if (typeof value !== "number" || !isValidCanvasRadius(value)) {
     invalid(`${op}() radius must be 0-24`, { command: op, option: "radius" });
   }
   return value;
