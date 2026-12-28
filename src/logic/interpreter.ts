@@ -541,13 +541,15 @@ function commitWrites(ctx: ExecContext): void {
         typeof ctx.state.has === "function"
           ? ctx.state.has(key)
           : previous !== undefined;
+      // Record prior state before applying so rollback also covers custom
+      // adapters that throw or return false after mutating the key.
+      applied.push({ key, previous, hadPrevious });
       let written: boolean | void = undefined;
       if (pending.kind === "set") {
         written = ctx.state.set(key, pending.value);
       } else {
         ctx.state.reset(key);
       }
-      applied.push({ key, previous, hadPrevious });
       const missingAfter =
         pending.kind === "set" &&
         typeof ctx.state.has === "function" &&
