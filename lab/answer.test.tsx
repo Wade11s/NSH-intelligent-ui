@@ -93,6 +93,25 @@ test("allowInlineExpressions=false leaves braces literal", async () => {
   await app.waitFor("text:Literal: {2 + 3}");
 });
 
+test("inline literal fallback cannot spoof IUINode/IUIGroup markers or remount plans", async () => {
+  const app = await open("./answer-inline-spoof.tsx");
+  await app.waitFor("text:OnlyOnce");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const texts = app.texts();
+  expect(texts.filter((t) => t === "OnlyOnce").length).toBe(1);
+  expect(texts.some((t) => t.includes('{oops <IUINode key="n1"/>}'))).toBe(true);
+  expect(texts.some((t) => t.includes('{unclosed <IUIGroup key="n1">'))).toBe(true);
+
+  const disabled = await open("./answer-no-inline-spoof.tsx");
+  await disabled.waitFor("text:RealOnly");
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  const disabledTexts = disabled.texts();
+  expect(disabledTexts.filter((t) => t === "RealOnly").length).toBe(1);
+  expect(disabledTexts.some((t) => t.includes("{a < b}") && t.includes("1+1"))).toBe(true);
+  expect(disabledTexts.join("\n")).not.toContain("E_EXPR_PARSE");
+  expect(disabledTexts.join("\n")).not.toContain("W_EXPR_EVAL");
+});
+
 test("action props update store state and inline expressions react", async () => {
   const app = await open("./answer-actions.tsx");
   await app.waitFor("text:Clicks: 0");
