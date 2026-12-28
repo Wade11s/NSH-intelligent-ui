@@ -512,6 +512,159 @@ test("L1 transport parses split SSE frames and falls back when body is not strea
   expect(trace.diagnostics[0].code).toBe("W_UNKNOWN_PROP");
 });
 
+test("L1 transport rejects mid-stream failures and premature EOF, preserves abort and done", async () => {
+  const encoder = new TextEncoder();
+  const deltaSse = `data: ${JSON.stringify({ type: "answer.delta", text: "part" })}\n\n`;
+
+  const readFailureFetch: FetchLike = async () => new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(deltaSse));
+        controller.error(new Error("network dropped"));
+      },
+    }),
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const seenDiagCodes: string[] = [];
+  let readFailure = "";
+  try {
+    await streamAnswerFromGateway({
+      gatewayUrl: "http://127.0.0.1:8788",
+      messages: [{ role: "user", content: "hi" }],
+      fetchImpl: readFailureFetch,
+      onFrame: () => {},
+      onDiagnostic: (d) => seenDiagCodes.push(d.code),
+    });
+  } catch (error) {
+    readFailure = error instanceof Error ? error.message : String(error);
+  }
+  expect(readFailure).toContain("network dropped");
+  expect(seenDiagCodes).toContain("E_FRAME_INVALID");
+
+  // Clean EOF without answer.done / answer.error is premature on /answer.
+  const prematureFetch: FetchLike = async () => new Response(deltaSse, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  let prematureFailure = "";
+  try {
+    await streamAnswerFromGateway({
+      gatewayUrl: "http://127.0.0.1:8788",
+      messages: [{ role: "user", content: "hi" }],
+      fetchImpl: prematureFetch,
+      onFrame: () => {},
+    });
+  } catch (error) {
+    prematureFailure = error instanceof Error ? error.message : String(error);
+  }
+  expect(prematureFailure).toContain("before answer.done");
+
+  // Non-streamable fallback text without answer.done also fails rather than "stop".
+  const fallbackPremature: FetchLike = async () => ({
+    ok: true,
+    status: 200,
+    body: null,
+    text: async () => deltaSse,
+  }) as unknown as Response;
+  let fallbackFailure = "";
+  try {
+    await streamAnswerFromGateway({
+      gatewayUrl: "http://127.0.0.1:8788",
+      messages: [{ role: "user", content: "hi" }],
+      fetchImpl: fallbackPremature,
+      onFrame: () => {},
+    });
+  } catch (error) {
+    fallbackFailure = error instanceof Error ? error.message : String(error);
+  }
+  expect(fallbackFailure).toContain("before answer.done");
+
+  // User abort mid-stream resolves with aborted:true, not a thrown error.
+  const ac = new AbortController();
+  const abortFetch: FetchLike = async () => new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(deltaSse));
+        setTimeout(() => {
+          try {
+            ac.abort();
+            controller.close();
+          } catch {
+            // Stream may already be cancelled by abort handling.
+          }
+        }, 10);
+      },
+    }),
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const abortResult = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    signal: ac.signal,
+    fetchImpl: abortFetch,
+    onFrame: () => {},
+  });
+  expect(abortResult.aborted).toBe(true);
+  expect(abortResult.finishReason).toBe("abort");
+
+  // answer.error terminal frame resolves with hadError:true (no premature-EOF throw).
+  const errorFrame = { type: "answer.error", code: "E_UPSTREAM", message: "upstream failed" };
+  const errorDone = { type: "answer.done", finishReason: "error" };
+  const errorFetch: FetchLike = async () => new Response(
+    `data: ${JSON.stringify(errorFrame)}\n\ndata: ${JSON.stringify(errorDone)}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const errRes = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    fetchImpl: errorFetch,
+    onFrame: () => {},
+  });
+  expect(errRes.hadError).toBe(true);
+  expect(errRes.finishReason).toBe("error");
+
+  // answer.error WITHOUT a following answer.done must not trip premature-EOF throw.
+  const errorOnlyFetch: FetchLike = async () => new Response(
+    `data: ${JSON.stringify(errorFrame)}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const errOnlyRes = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    fetchImpl: errorOnlyFetch,
+    onFrame: () => {},
+  });
+  expect(errOnlyRes.hadError).toBe(true);
+  expect(errOnlyRes.aborted).toBe(false);
+
+  // answer.done with finishReason "length" is a clean terminal completion.
+  const lengthDoneFetch: FetchLike = async () => new Response(
+    `data: ${JSON.stringify({ type: "answer.done", finishReason: "length" })}\n\n`,
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+  const lenRes = await streamAnswerFromGateway({
+    gatewayUrl: "http://127.0.0.1:8788",
+    messages: [{ role: "user", content: "hi" }],
+    fetchImpl: lengthDoneFetch,
+    onFrame: () => {},
+  });
+  expect(lenRes.finishReason).toBe("length");
+  expect(lenRes.hadError).toBe(false);
+});
+
+test("L2 gateway stream socket reset marks message error and re-enables Send", async () => {
+  const app = await open("./lab-host-stream-reset.tsx", { width: 1280, height: 840 });
+  await app.waitFor("text:Intelligent UI Lab");
+  await app.type("label:Prompt", "Break mid-stream");
+  await app.press("label:Send");
+  await waitTextContains(app, "socket reset mid-stream");
+  await app.waitFor("text:Error");
+  expect(app.enabled("label:Prompt")).toBe(true);
+  await app.type("label:Prompt", "Follow-up after failure");
+  await app.waitUntil(() => app.enabled("label:Send"));
+  expect(app.texts().filter((t) => t === "Done")).toHaveLength(0);
+});
+
 test("L1 direct stream separates reasoning, stops at abortAt and feeds the store", async () => {
   const store = createAnswerStore();
   const result = await streamDirectScenario({

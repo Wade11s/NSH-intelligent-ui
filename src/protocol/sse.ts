@@ -382,6 +382,12 @@ export interface ReadAnswerFramesOptions extends SseDecoderOptions {
   signal?: AbortSignal;
   /** Called for each accepted Frame before it is yielded. */
   onFrame?: (frame: Frame) => void;
+  /**
+   * When true, transport read/open failures (as opposed to malformed individual
+   * SSE data frames) throw after reporting `E_FRAME_INVALID` to `onDiagnostic`.
+   * Default false preserves the non-throwing diagnostic-and-stop contract.
+   */
+  throwOnStreamError?: boolean;
 }
 
 interface AsyncIteratorLike<T> {
@@ -715,8 +721,10 @@ function emitFrame(
 /**
  * Read `iui/1` Frames from a Response-like body or chunk iterable. Yields
  * every valid Frame in arrival order; invalid JSON/frames are reported via
- * `options.onDiagnostic` and skipped without throwing. Aborting or breaking
- * out of iteration cancels the underlying reader/iterator promptly.
+ * `options.onDiagnostic` and skipped without throwing. Transport read/open
+ * failures are reported via `onDiagnostic` and stop iteration without throwing
+ * unless `options.throwOnStreamError` is true. Aborting or breaking out of
+ * iteration cancels the underlying reader/iterator promptly.
  */
 export async function* readAnswerFrames(
   source: AnswerFrameSource,
@@ -734,6 +742,7 @@ export async function* readAnswerFrames(
     } catch (error) {
       if (abort.aborted()) return;
       reportStreamFailure(decoder, error);
+      if (options.throwOnStreamError) throw error;
       return;
     }
     if (cursor === undefined || abort.aborted()) return;
@@ -746,6 +755,7 @@ export async function* readAnswerFrames(
       } catch (error) {
         if (abort.aborted()) return;
         reportStreamFailure(decoder, error);
+        if (options.throwOnStreamError) throw error;
         failed = true;
         break;
       }
