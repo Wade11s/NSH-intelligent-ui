@@ -83,7 +83,11 @@ export interface IntelligentAnswerProps {
    * `resolveAnswerTheme()` / `setTheme()` or merge into `nsh.json`.
    */
   themeAdapter?: AnswerThemeAdapter;
-  /** Client-side tools for `call(...)` actions and future client sources. */
+  /**
+   * Client-side tools for `call(...)` actions and client `source` fetching
+   * (SPEC §3.6). When provided and no SourceScheduler is attached to `store`,
+   * `<IntelligentAnswer>` attaches a built-in client `ClientSourceScheduler`.
+   */
   tools?: Record<string, ToolFn>;
   /**
    * Host allowlist for remote `https:` images (exact host or `*.example.com`
@@ -92,7 +96,13 @@ export interface IntelligentAnswerProps {
    * development; userinfo and malformed URLs are always rejected.
    */
   allowedImageHosts?: readonly string[];
-  /** True when data patches arrive from a server scheduler (auto-detected later). */
+  /**
+   * True when data patches arrive from a server scheduler: client auto-fetch
+   * skips server-safe `source` args and never fetches ids already patched by a
+   * server `answer.patch` frame. Runtime-state/data args the server skips are
+   * still fetched on the client per SPEC §7.3. Default undefined (client mode
+   * fetches source nodes directly unless server-patched/pre-populated).
+   */
   serverManaged?: boolean;
   /** Allow inline `{expr}` interpolation (default true). */
   allowInlineExpressions?: boolean;

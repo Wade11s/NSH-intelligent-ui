@@ -102,9 +102,11 @@ export function createLabSessionManager(options: {
       : {}),
     toolsByMode: { direct: tools },
     sourceSchedulerFactory: (_id, mode) =>
-      mode === "direct"
-        ? new ClientSourceScheduler({ tools, specs: labComponentSpecs() })
-        : undefined,
+      new ClientSourceScheduler({
+        tools,
+        specs: labComponentSpecs(),
+        serverManaged: mode === "gateway",
+      }),
   });
 }
 
@@ -168,9 +170,11 @@ export function ChatScreen(props: ChatScreenProps): JSX.Element {
     new SessionManager({
       toolsByMode: { direct: clientTools },
       sourceSchedulerFactory: (_id, messageMode) =>
-        messageMode === "direct"
-          ? new ClientSourceScheduler({ tools: clientTools, specs: labComponentSpecs() })
-          : undefined,
+        new ClientSourceScheduler({
+          tools: clientTools,
+          specs: labComponentSpecs(),
+          serverManaged: messageMode === "gateway",
+        }),
     });
 
   let modelLoadSeq = 0;

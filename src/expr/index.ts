@@ -5,5 +5,6 @@ export * from "./cache";
 export * from "./lexer";
 export * from "./parser";
 export * from "./builtins";
+export * from "./source-args";
 export * from "./evaluator";
 export * from "./action";

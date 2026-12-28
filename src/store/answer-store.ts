@@ -35,6 +35,7 @@ import {
   type Frame,
 } from "../protocol/frames";
 import { isValidStateKey } from "../expr/security";
+import type { NodePlan } from "../stream/stream-lexer";
 import {
   buildBindPlan,
   executeAction as executeActionPlan,
@@ -220,6 +221,7 @@ export class AnswerStore {
   private readonly diagnosticListeners = new Set<(diagnostic: Diagnostic) => void>();
   private readonly onEvent: ((event: ActionEvent) => void | Promise<void>) | undefined;
   private readonly schedulers: SourceScheduler[];
+  private readonly serverPatchedKeys = new Set<string>();
 
   private controller: AbortController;
   private generation = 0;
@@ -240,6 +242,7 @@ export class AnswerStore {
   private finishReasonSignal!: Signal<FinishReason | undefined>;
   private usageSignal!: Signal<AnswerUsage | undefined>;
   private metaSignal!: Signal<AnswerMeta | undefined>;
+  private readonly lifecycleVersionSignal: Signal<number>;
 
   private readonly stateProxy: Record<string, unknown>;
   private readonly dataProxy: Record<string, unknown>;
@@ -278,6 +281,7 @@ export class AnswerStore {
     );
     this.controller = new AbortController();
 
+    this.lifecycleVersionSignal = signal(0);
     this.initSignals();
     this.stateProxy = this.createStateProxy();
     this.dataProxy = this.createDataProxy();
@@ -589,6 +593,82 @@ export class AnswerStore {
     return this.slots.has(key);
   }
 
+  /**
+   * True once a server `answer.patch` frame successfully wrote this slot (and
+   * not cleared by `reset()`). Used by SPEC §3.6 client source coordination to
+   * never duplicate a server-managed request.
+   */
+  isServerPatched(key: string): boolean {
+    return this.serverPatchedKeys.has(key);
+  }
+
+  /** Reactive store lifecycle epoch: increments on reset() and dispose(). */
+  lifecycleVersion(): number {
+    return this.lifecycleVersionSignal();
+  }
+
+  /** True when at least one SourceScheduler is currently registered. */
+  hasSourceSchedulers(): boolean {
+    return this.schedulers.length > 0;
+  }
+
+  /**
+   * Attach an additional SourceScheduler after store creation (e.g. a runtime
+   * client source scheduler owned by `<IntelligentAnswer>`). Returns a detach
+   * cleanup that removes and disposes the scheduler; `reset()` re-attaches it.
+   */
+  attachSourceScheduler(scheduler: SourceScheduler): () => void {
+    if (
+      this.disposed ||
+      scheduler === undefined ||
+      scheduler === null ||
+      typeof scheduler !== "object"
+    ) {
+      return () => {};
+    }
+    if (!this.schedulers.includes(scheduler)) this.schedulers.push(scheduler);
+    if (typeof scheduler.attach === "function") {
+      try {
+        scheduler.attach(this);
+      } catch (error) {
+        this.report(
+          W_ACTION_FAILED,
+          `SourceScheduler attach failed: ${errorMessage(error)}`,
+        );
+      }
+    }
+    let detached = false;
+    return () => {
+      if (detached) return;
+      detached = true;
+      const index = this.schedulers.indexOf(scheduler);
+      if (index >= 0) this.schedulers.splice(index, 1);
+      if (typeof scheduler.dispose === "function") {
+        try {
+          scheduler.dispose();
+        } catch {
+          // Disposal must not break component cleanup.
+        }
+      }
+    };
+  }
+
+  /** Forward current StreamLexer NodePlans to plan-aware source schedulers. */
+  syncSourcePlans(plans: ReadonlyMap<string, NodePlan>): void {
+    if (this.disposed) return;
+    for (const scheduler of this.schedulers.slice()) {
+      if (typeof scheduler.syncPlans !== "function") continue;
+      try {
+        scheduler.syncPlans(plans);
+      } catch (error) {
+        this.report(
+          W_ACTION_FAILED,
+          `SourceScheduler sync failed: ${errorMessage(error)}`,
+        );
+      }
+    }
+  }
+
   dataKeys(): string[] {
     return Array.from(this.slots.keys());
   }
@@ -735,6 +815,10 @@ export class AnswerStore {
   }
 
   private applyPatchFrame(frame: AnswerPatchFrame): boolean {
+    // Mark server ownership BEFORE mutating the slot signal: slot subscribers
+    // (including in-flight client source schedulers) re-run synchronously during
+    // patch() and must already observe isServerPatched() === true to cancel.
+    if (isValidNodeId(frame.key)) this.serverPatchedKeys.add(frame.key);
     if (frame.error !== undefined) {
       return this.patchError(frame.key, frame.error);
     }
@@ -1011,6 +1095,7 @@ export class AnswerStore {
     this.teardownAnswer();
     this.controller = new AbortController();
     this.collector.clear();
+    this.lifecycleVersionSignal.update((version) => version + 1);
     this.textSignal.set("");
     this.reasoningSignal.set("");
     this.finishedSignal.set(false);
@@ -1031,6 +1116,7 @@ export class AnswerStore {
     if (this.disposed) return;
     this.disposed = true;
     this.generation += 1;
+    this.lifecycleVersionSignal.update((version) => version + 1);
     this.disposedSignal.set(true);
     this.teardownAnswer();
     this.diagnosticListeners.clear();
@@ -1069,6 +1155,7 @@ export class AnswerStore {
     this.disposeSchedulers();
     this.cells.clear();
     this.slots.clear();
+    this.serverPatchedKeys.clear();
   }
 
   private clearTimers(): void {
