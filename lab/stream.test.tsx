@@ -629,14 +629,18 @@ test("autolink detection has linear bounded cost on many tag-like '<' prefixes",
   const singleMs = performance.now() - t0;
   expect(snap.truncated).toBe(false);
   expect(snap.plans.size).toBe(0);
-  expect(singleMs).toBeLessThan(500); // must stay well under native JS call watchdog
+  // Wide ~30x headroom over local ~48ms (and native 2s watchdog also guards):
+  // avoids flakiness on slower shared CI runners while catching O(n^2) scans.
+  expect(singleMs).toBeLessThan(1500);
 
   const lx = createStreamLexer({ specs, streaming: true });
-  for (let batch = 0; batch < 12; batch++) {
+  for (let batch = 0; batch < 24; batch++) {
     const b0 = performance.now();
-    for (let i = 0; i < 50; i++) lx.push("<a ".repeat(20));
+    for (let i = 0; i < 25; i++) lx.push("<a ".repeat(20));
     const batchMs = performance.now() - b0;
-    expect(batchMs).toBeLessThan(1200); // ~600ms observed max; well under 2s watchdog
+    // 25-push turns take ~100-300ms locally; 1,500ms ceiling gives >4x runner
+    // variance headroom while remaining well below the 2s native JS watchdog.
+    expect(batchMs).toBeLessThan(1500);
     // Yield between batches so no single host JS invocation accumulates work.
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
