@@ -670,7 +670,7 @@ export interface ActionFunctionContext {
   readonly runtime: ActionRuntimeOptions;
   report(code: DiagnosticCode, message: string, detail?: unknown): void;
   getState(key: string): unknown;
-  setState(key: string, value: unknown): void;
+  setState(key: string, value: unknown): boolean | void;
 }
 
 export type ActionFunction = (
@@ -786,7 +786,7 @@ function stateGet(state: ActionState, key: string): unknown {
   return record[key];
 }
 
-function stateSet(state: ActionState, key: string, value: unknown): void {
+function stateSet(state: ActionState, key: string, value: unknown): boolean | void {
   if (!isValidStateKey(key)) {
     throw new ExprRuntimeError(W_ACTION_FAILED, `Invalid state key "${key}"`);
   }
@@ -798,10 +798,11 @@ function stateSet(state: ActionState, key: string, value: unknown): void {
     if (typeof state.has === "function" && !state.has(key)) {
       throw new ExprRuntimeError(W_ACTION_FAILED, `State write to "${key}" did not persist`);
     }
-    return;
+    return written;
   }
   const record = state as Record<string, unknown>;
   setOwn(record, key, value);
+  return true;
 }
 
 function stateReset(
@@ -1131,9 +1132,7 @@ async function runActionNode(
           runtime,
           report: (code, message, detail) => reporter.report(code, message, detail),
           getState: (key) => stateGet(runtime.state, key),
-          setState: (key, value) => {
-            stateSet(runtime.state, key, value);
-          },
+          setState: (key, value) => stateSet(runtime.state, key, value),
         };
         try {
           const result = await fn(args, context);

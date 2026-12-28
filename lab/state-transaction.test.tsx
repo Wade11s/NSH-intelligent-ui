@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import {
   createAnswerStore,
+  createLogicActionFunctions,
   executeActionSource,
   initializeBoundCell,
   LogicRuntime,
@@ -59,7 +60,7 @@ test("multi-key logic rollback removes phantom cells and restores pre-existing u
   store.set("a", 1);
   const lr = new LogicRuntime();
   // pending order: a -> 2 (ok), tmp -> 9 (3rd key ok, reaches max 3), overflow -> 5 (4th key rejected)
-  lr.registerBlock("function g() { state.a = 2; state.tmp = 9; state.overflow = 5; }");
+  lr.registerBlock("function g() { state.u = 77; state.a = 2; state.tmp = 9; state.overflow = 5; }");
   const r = lr.invokeSync("g", [], { mode: "action", state: store.stateApi });
   expect(r.ok).toBe(false);
   expect(r.committed).toBe(false);
@@ -93,6 +94,56 @@ test("IU-Action stateSet and initializeBoundCell report store write rejection in
   const okRes = await executeActionSource("set('full', 2)", { state: store.stateApi });
   expect(okRes.status).toBe("ok");
   expect(store.get("full")).toBe(2);
+  store.dispose();
+});
+
+test("IU-Action -> logic bridge rolls back via explicit setState path with exact key presence", async () => {
+  const store = createAnswerStore({ maxStateKeys: 2 });
+  store.set("existing", 1);
+  store.set("u", undefined);
+  const lr = new LogicRuntime();
+  // maxStateKeys = 2: store already holds existing and u; adding brandNew is rejected.
+  lr.registerBlock(`
+    function f() { state.u = 55; state.existing = 99; state.brandNew = 42; return 1; }
+    function changeUndefined() { state.u = 55; }
+    function copyUndefined() { state.copied = state.missingKey; }
+  `);
+  const functions = createLogicActionFunctions(lr);
+
+  const r1 = await executeActionSource("f()", { state: store.stateApi, functions });
+  expect(r1.status).toBe("failed");
+  expect(store.get("existing")).toBe(1);
+  expect(store.has("brandNew")).toBe(false);
+  expect(store.has("u")).toBe(true);
+  expect(store.get("u")).toBeUndefined(); // pre-existing undefined value restored
+  expect(Object.keys(store.state).sort()).toEqual(["existing", "u"]);
+
+  // u already occupies a key so updating u to 55 must succeed normally (no phantom new key).
+  const r2 = await executeActionSource("changeUndefined()", { state: store.stateApi, functions });
+  expect(r2.status).toBe("ok");
+  expect(store.get("u")).toBe(55);
+
+  // Setting undefined value via logic must not be misclassified as rejected write by has().
+  const map = new Map<string, unknown>();
+  const mapApi: LogicStateApi = {
+    get: (k) => map.get(k),
+    set: (k, v) => { map.set(k, v); },
+    has: (k) => map.has(k),
+  };
+  const r3 = lr.invokeSync("copyUndefined", [], { mode: "action", state: mapApi });
+  expect(r3.ok).toBe(true);
+  expect(map.has("copied")).toBe(true);
+
+  // Explicit getState/setState with plain-record fallback (hasOwn genuine has) handles undefined copy.
+  const plainRecord: Record<string, unknown> = {};
+  const r4 = lr.invokeSync("copyUndefined", [], {
+    mode: "action",
+    getState: (k) => plainRecord[k],
+    setState: (k, v) => { plainRecord[k] = v; },
+    state: plainRecord,
+  });
+  expect(r4.ok).toBe(true);
+  expect(Object.prototype.hasOwnProperty.call(plainRecord, "copied")).toBe(true);
   store.dispose();
 });
 

@@ -367,18 +367,18 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
         }
         set(key, getInitial(key));
       });
-    return {
-      get,
-      set,
-      reset,
-      getInitial,
-      has: (key) => (fallback !== null && typeof fallback === "object" && isStateApi(fallback) && typeof fallback.has === "function" ? fallback.has(key) : get(key) !== undefined),
-      delete: (key) => {
-        if (fallback !== null && typeof fallback === "object" && isStateApi(fallback) && typeof fallback.delete === "function") {
-          fallback.delete(key);
-        }
-      },
-    };
+    const fbApi = isStateApi(fallback) ? fallback : undefined;
+    const hasFn =
+      fbApi !== undefined && typeof fbApi.has === "function"
+        ? fbApi.has.bind(fbApi)
+        : fbApi === undefined && fallback !== null && typeof fallback === "object"
+          ? (key: string) => hasOwn(fallback, key)
+          : undefined;
+    const deleteFn =
+      fbApi !== undefined && typeof fbApi.delete === "function"
+        ? fbApi.delete.bind(fbApi)
+        : undefined;
+    return { get, set, reset, getInitial, has: hasFn, delete: deleteFn };
   }
 
   if (isStateApi(state)) {
@@ -400,16 +400,11 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
           api.set(key, getInitial(key));
         }),
       getInitial,
-      has: (key) => (typeof api.has === "function" ? api.has(key) : api.get(key) !== undefined),
-      delete: (key) => {
-        if (typeof api.delete === "function") {
-          api.delete(key);
-        } else if (typeof api.reset === "function") {
-          api.reset(key);
-        } else {
-          api.set(key, undefined);
-        }
-      },
+      // Only expose has/delete when they are genuine key operations — never
+      // synthesize has from get() !== undefined (wrong for undefined values)
+      // or delete from reset() (reset may recreate an initial value).
+      has: typeof api.has === "function" ? api.has.bind(api) : undefined,
+      delete: typeof api.delete === "function" ? api.delete.bind(api) : undefined,
     };
   }
 
@@ -546,21 +541,24 @@ function commitWrites(ctx: ExecContext): void {
         typeof ctx.state.has === "function"
           ? ctx.state.has(key)
           : previous !== undefined;
+      let written: boolean | void = undefined;
       if (pending.kind === "set") {
-        const written = ctx.state.set(key, pending.value);
-        const missingAfter =
-          typeof ctx.state.has === "function" && !ctx.state.has(key);
-        if (written === false || missingAfter) {
-          throw new LogicAbortError(
-            W_ACTION_FAILED,
-            `State write to "${key}" was rejected by the store`,
-            { key },
-          );
-        }
+        written = ctx.state.set(key, pending.value);
       } else {
         ctx.state.reset(key);
       }
       applied.push({ key, previous, hadPrevious });
+      const missingAfter =
+        pending.kind === "set" &&
+        typeof ctx.state.has === "function" &&
+        !ctx.state.has(key);
+      if (written === false || missingAfter) {
+        throw new LogicAbortError(
+          W_ACTION_FAILED,
+          `State write to "${key}" was rejected by the store`,
+          { key },
+        );
+      }
     }
   } catch (error) {
     // Roll back already-applied writes to exact prior values and key presence.

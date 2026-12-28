@@ -130,6 +130,9 @@ export function createLogicActionFunctions(
       const actionRuntime = context.runtime;
       const result = await runtime.invoke(name, args, {
         mode: "action",
+        // Also pass underlying ActionState so adapter can use genuine has()/delete()
+        // for exact rollback key-presence restoration; getState/setState still win.
+        state: actionRuntime.state,
         getState: context.getState,
         setState: context.setState,
         resetState: (key) => actionStateReset(context, key),
