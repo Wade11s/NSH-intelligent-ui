@@ -112,6 +112,16 @@ test("inline literal fallback cannot spoof IUINode/IUIGroup markers or remount p
   expect(disabledTexts.join("\n")).not.toContain("W_EXPR_EVAL");
 });
 
+test("raw lowercase HTML/script-like tags render as literal text without custom tag nodes", async () => {
+  const app = await open("./answer-raw-html-literal.tsx");
+  await app.waitFor("text:<div/>");
+  const texts = app.texts();
+  const joined = texts.join(" ");
+  expect(joined).toContain("<script");
+  expect(joined).toContain("<Foo-Bar/>");
+  expect(joined).toContain("a < b");
+});
+
 test("inline {data...} expressions match attribute slot data and inherit into Text children", async () => {
   const app = await open("./answer-inline-data.tsx", { width: 900, height: 1600 });
   await app.waitFor("text:Top inline: 3");

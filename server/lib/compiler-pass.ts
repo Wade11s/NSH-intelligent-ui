@@ -39,6 +39,7 @@ import {
 import type { ExprAst } from "../../src/expr/ast.ts";
 import { isServerSafeSourceArgs } from "../../src/expr/source-args.ts";
 import type { Frame } from "../../src/protocol/frames.ts";
+import { DiagnosticCollector } from "../../src/protocol/diagnostics.ts";
 
 export interface SourceTagEvent {
   /** Stable StreamLexer plan key for the node (explicit id when valid). */
@@ -113,7 +114,7 @@ export class AnswerCompilerPass {
     });
   }
 
-  /** Raw answer text fed so far. */
+  /** Retained answer prefix fed so far (bounded by lexer's `maxAnswerChars`). */
   get text(): string {
     return this.lexer.raw;
   }
@@ -159,7 +160,8 @@ export class AnswerCompilerPass {
   /** Finalize the lexer and run the full `checkAnswer` validation pass. */
   finish(): CheckAnswerResult {
     const specs = this.options.specs ?? builtinSpecs();
-    return checkAnswer(this.lexer.raw, {
+    const snap = this.lexer.finalize();
+    const result = checkAnswer(this.lexer.raw, {
       specs,
       ...(this.options.tools !== undefined ? { tools: this.options.tools } : {}),
       ...(this.options.allowInlineExpressions !== undefined
@@ -176,6 +178,41 @@ export class AnswerCompilerPass {
         : {}),
       ...(this.options.budget !== undefined ? { budget: this.options.budget } : {}),
     });
+    // StreamLexer.raw retains at most maxAnswerChars chars; merge the lexer's
+    // capped snapshot diagnostics (including E_ANSWER_TOO_LARGE on overflow)
+    // so trace/strict validation and stats.truncated stay accurate without
+    // holding unbounded text.
+    if (!snap.truncated && snap.diagnostics.length === 0) return result;
+    const collector = new DiagnosticCollector(
+      this.options.budget?.maxDiagnostics ?? 100,
+    );
+    for (const diagnostic of result.diagnostics) collector.add(diagnostic);
+    for (const diagnostic of snap.diagnostics) collector.add(diagnostic);
+    const diagnostics = collector.list();
+    let error = 0;
+    let warning = 0;
+    let info = 0;
+    for (const diagnostic of diagnostics) {
+      if (diagnostic.severity === "error") error += 1;
+      else if (diagnostic.severity === "warning") warning += 1;
+      else info += 1;
+    }
+    return {
+      ...result,
+      diagnostics,
+      stats: {
+        ...result.stats,
+        truncated: result.stats.truncated || snap.truncated,
+        diagnostics: {
+          total: diagnostics.length + collector.suppressedCount,
+          retained: diagnostics.length,
+          suppressed: collector.suppressedCount,
+          error,
+          warning,
+          info,
+        },
+      },
+    };
   }
 }
 

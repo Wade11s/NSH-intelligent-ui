@@ -516,6 +516,17 @@ function findActionCall(node: ExprAst): string | undefined {
   }
 }
 
+const AUTOLINK_URI_INNER_RE = /^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*$/;
+const AUTOLINK_EMAIL_INNER_RE = /^[^@\s<>]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/;
+
+/** True when `<...>` at `start` is a CommonMark URI or email autolink. */
+function isMarkdownAutolinkAt(raw: string, start: number): boolean {
+  const close = raw.indexOf(">", start + 1);
+  if (close < 0 || close - start > 512) return false;
+  const inner = raw.slice(start + 1, close);
+  return AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner);
+}
+
 /**
  * Scan one tag head starting at `<`. Returns `not-tag` when the text can never
  * be a valid IUI tag, `incomplete` at EOF (withheld while streaming), or
@@ -776,6 +787,7 @@ function isSpaceChar(ch: string | undefined): boolean {
 
 export class StreamLexer {
   private rawText = "";
+  private rawLengthTotal = 0;
   private streamingFlag: boolean;
   private readonly allowInline: boolean;
   private readonly maxAnswerChars: number;
@@ -825,6 +837,11 @@ export class StreamLexer {
     this.exprBudget = options.exprBudget;
   }
 
+  /**
+   * Retained raw text bounded to `maxAnswerChars` characters. Full input length
+   * is tracked internally (`rawLengthTotal`) so overflow still reports
+   * `E_ANSWER_TOO_LARGE` and `snapshot.truncated` without unbounded buffering.
+   */
   get raw(): string {
     return this.rawText;
   }
@@ -840,7 +857,12 @@ export class StreamLexer {
   /** Append a streamed delta and return the updated snapshot. */
   push(delta: string): StreamLexerSnapshot {
     if (typeof delta === "string" && delta.length > 0) {
-      this.rawText += delta;
+      this.rawLengthTotal += delta.length;
+      const remaining = this.maxAnswerChars - this.rawText.length;
+      if (remaining > 0) {
+        this.rawText +=
+          remaining >= delta.length ? delta : delta.slice(0, remaining);
+      }
     }
     return this.scan();
   }
@@ -851,7 +873,11 @@ export class StreamLexer {
     if (this.rawText.length > 0 && !next.startsWith(this.rawText)) {
       this.tagCache.clear();
     }
-    this.rawText = next;
+    this.rawLengthTotal = next.length;
+    this.rawText =
+      next.length > this.maxAnswerChars
+        ? next.slice(0, this.maxAnswerChars)
+        : next;
     return this.scan();
   }
 
@@ -879,6 +905,7 @@ export class StreamLexer {
 
   reset(): void {
     this.rawText = "";
+    this.rawLengthTotal = 0;
     this.streamingFlag = this.defaultStreaming;
     this.exprAstCache.clear();
     this.actionPlanCache.clear();
@@ -1081,7 +1108,9 @@ export class StreamLexer {
 
     const nodeDiagnostics: Diagnostic[] = [];
     const addNodeDiagnostic = (diagnostic: Diagnostic): void => {
-      nodeDiagnostics.push(diagnostic);
+      if (nodeDiagnostics.length < this.maxDiagnostics) {
+        nodeDiagnostics.push(diagnostic);
+      }
       collector.add(diagnostic);
     };
     if (claim.diagnostic !== undefined) {
@@ -1455,19 +1484,18 @@ export class StreamLexer {
     let ignoredDepth = 0;
     let depthExceeded = false;
 
-    let raw = rawInput;
-    if (raw.length > this.maxAnswerChars) {
+    const raw = rawInput;
+    if (this.rawLengthTotal > this.maxAnswerChars) {
       truncated = true;
       collector.add(
         createDiagnostic(
           E_ANSWER_TOO_LARGE,
-          `Answer length ${raw.length} exceeds ${this.maxAnswerChars} characters`,
+          `Answer length ${this.rawLengthTotal} exceeds ${this.maxAnswerChars} characters`,
           {
-            detail: { length: raw.length, limit: this.maxAnswerChars },
+            detail: { length: this.rawLengthTotal, limit: this.maxAnswerChars },
           },
         ),
       );
-      raw = raw.slice(0, this.maxAnswerChars);
     }
 
     const stack: Array<{
@@ -1530,7 +1558,37 @@ export class StreamLexer {
           }
         }
         if (tag.kind === "not-tag") {
-          out += "<";
+          // `<` followed by an ASCII letter looks like raw HTML/component tag
+          // markup (e.g. `<script/>`, `<div/>`, `<Foo-Bar/>`) rather than prose
+          // (`a < b`). Escape `<` so TextView MDX cannot parse it as a custom
+          // tag, except valid Markdown URI/email autolinks. Emit a bounded
+          // warning diagnostic so raw tag attempts are not silent.
+          if (
+            isLetterCode(raw.charCodeAt(i + 1)) &&
+            !isMarkdownAutolinkAt(raw, i)
+          ) {
+            let nameEnd = i + 1;
+            while (
+              nameEnd < length &&
+              nameEnd - (i + 1) < 64 &&
+              isNamePartCode(raw.charCodeAt(nameEnd))
+            ) {
+              nameEnd += 1;
+            }
+            const name = raw.slice(i + 1, nameEnd);
+            // Same code/message/detail as an unmatched closing tag with this
+            // name so paired <script>...</script> dedupes to ONE warning per name.
+            collector.add(
+              createDiagnostic(
+                W_TAG_MISMATCH,
+                `Tag "${name}" outside IUI syntax treated as literal text`,
+                { attr: "tag", detail: { name } },
+              ),
+            );
+            out += "\\<";
+          } else {
+            out += "<";
+          }
           i += 1;
           textStart = i;
           atLineStart = false;
@@ -1587,7 +1645,7 @@ export class StreamLexer {
             collector.add(
               createDiagnostic(
                 W_TAG_MISMATCH,
-                `Unexpected closing tag </${tag.name}>`,
+                `Tag "${tag.name}" outside IUI syntax treated as literal text`,
                 { attr: "tag", detail: { name: tag.name } },
               ),
             );

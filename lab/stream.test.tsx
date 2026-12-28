@@ -563,6 +563,59 @@ test("size and node budgets stop parsing further with E_ANSWER_TOO_LARGE", () =>
   expect(cutFinal.plans.size).toBe(0);
 });
 
+test("tag-like lowercase/hyphenated tags are MDX-inert literal text while autolinks stay links", () => {
+  const inputs = [
+    `<div/>`,
+    `<script src="https://evil.example/a.js"/>`,
+    `<custom-tag/>`,
+    `<Foo-Bar/>`,
+  ];
+  for (const src of inputs) {
+    const snap = lexStream(src, { specs, streaming: false });
+    const doc = TextView.parse(snap.normalized, { mdx: true });
+    const json = JSON.stringify(doc);
+    expect(json).not.toContain(`"type":"custom"`);
+    expect(json).not.toContain(`"name":"script"`);
+    expect(json).not.toContain(`"name":"div"`);
+    expect(snap.diagnostics.length).toBeGreaterThan(0);
+  }
+
+  for (const autolink of [`<https://example.com/page>`, `<https://a.test>`, `a < b`]) {
+    const snap = lexStream(autolink, { specs, streaming: false });
+    expect(snap.normalized).toBe(autolink);
+    expect(snap.diagnostics).toEqual([]);
+  }
+  const uriDoc = TextView.parse(lexStream(`<https://example.com/page>`, { specs, streaming: false }).normalized, { mdx: true });
+  expect(JSON.stringify(uriDoc)).toContain("example.com");
+});
+
+test("per-node diagnostics are capped at maxDiagnostics and retained raw buffer is bounded", () => {
+  const tag = `<Card ${Array.from({ length: 3000 }, (_, i) => `u${i}="v"`).join(" ")} />`;
+  const snap = lexStream(tag, { specs, streaming: false, maxDiagnostics: 100 });
+  expect(snap.diagnostics.length).toBeLessThanOrEqual(100);
+  expect(snap.plans.get("n1")?.diagnostics.length).toBeLessThanOrEqual(100);
+  expect(hasDiagnostic(snap, "W_DIAGNOSTIC_LIMIT")).toBe(true);
+
+  const lx = createStreamLexer({ specs, streaming: true, maxAnswerChars: 1000 });
+  const start = performance.now();
+  for (let i = 0; i < 5000; i++) lx.push("abcde");
+  const elapsed = performance.now() - start;
+  const finalSnap = lx.snapshot();
+  expect(lx.raw.length).toBeLessThanOrEqual(1000);
+  expect(finalSnap.truncated).toBe(true);
+  expect(finalSnap.diagnostics.filter((d) => d.code === E_ANSWER_TOO_LARGE)).toHaveLength(1);
+  expect(finalSnap.plans.size).toBe(0);
+  // Generous non-flaky wall-time bound (observed ~350 ms in hardened QuickJS).
+  expect(elapsed).toBeLessThan(5000);
+
+  lx.setRaw("short text");
+  expect(lx.raw).toBe("short text");
+  expect(lx.snapshot().truncated).toBe(false);
+  lx.reset();
+  expect(lx.raw).toBe("");
+  console.log("StreamLexer 25k 5-char push cycles ms:", Math.round(elapsed));
+});
+
 test("registry validation, setRaw, and reset work through the public API", () => {
   const registry = createRegistry([sliderSpec, cardSpec]);
   const lexer = createStreamLexer({ registry, streaming: true });
