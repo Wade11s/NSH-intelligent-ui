@@ -37,6 +37,11 @@ import type { ExprAst } from "../expr/ast";
 import { BUILTIN_FUNCTION_NAMES } from "../expr/builtins";
 import { type ExprBudgetOptions, parseExpression } from "../expr/parser";
 import { MATH_METHOD_NAMES, isValidStateKey } from "../expr/security";
+import {
+  isValidCanvasColorValue,
+  isValidCanvasRadius,
+  isValidCanvasStrokeWidth,
+} from "../logic/canvas-rules";
 import type { LogicBudgetOptions } from "../logic/budget";
 import {
   type LogicActionNode,
@@ -112,32 +117,6 @@ export interface CheckAnswerResult {
   diagnostics: Diagnostic[];
   stats: CheckAnswerStats;
 }
-
-const CSS_NAMED_COLORS = new Set(
-  (
-    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue " +
-    "blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk " +
-    "crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki " +
-    "darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
-    "darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue " +
-    "dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite " +
-    "gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki " +
-    "lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
-    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen " +
-    "lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen " +
-    "magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen " +
-    "mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream " +
-    "mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid " +
-    "palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum " +
-    "powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown " +
-    "seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen " +
-    "steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow " +
-    "yellowgreen transparent currentcolor"
-  ).split(/\s+/),
-);
-
-const RAW_COLOR_SYNTAX =
-  /^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color)\s*\(|(linear|radial|conic)-gradient\s*\()/i;
 
 const BUILTIN_FUNCTION_SET = new Set(BUILTIN_FUNCTION_NAMES);
 const MATH_METHOD_SET = new Set(MATH_METHOD_NAMES);
@@ -360,16 +339,42 @@ function callTargetOf(node: ExprAst): CallTarget {
   return { unsupported: true };
 }
 
-function isRawColorSyntax(value: string): boolean {
-  return RAW_COLOR_SYNTAX.test(value.trim());
+function isValidCanvasColor(value: string, allowNone: boolean): boolean {
+  return isValidCanvasColorValue(value, allowNone);
 }
 
-function isValidCanvasColor(value: string, allowNone: boolean): boolean {
-  if (value === "none") return allowNone;
-  if (value.length === 0 || value.length > 64) return false;
-  if (isRawColorSyntax(value)) return false;
-  if (CSS_NAMED_COLORS.has(value.toLowerCase())) return false;
-  return /^[a-z][a-z0-9-]*$/.test(value);
+function staticNumberValue(expr: ExprAst): number | undefined {
+  if (expr.kind === "literal") {
+    return typeof expr.value === "number" && Number.isFinite(expr.value)
+      ? expr.value
+      : undefined;
+  }
+  if (expr.kind === "unary") {
+    const op: string = expr.operator;
+    if (op !== "-" && op !== "+") return undefined;
+    const inner = staticNumberValue(expr.argument);
+    if (inner === undefined) return undefined;
+    return op === "-" ? -inner : inner;
+  }
+  return undefined;
+}
+
+function validateLiteralNumberOption(
+  fnName: string,
+  optsExpr: ExprAst | undefined,
+  key: string,
+  rule: (value: number) => boolean,
+  ruleLabel: string,
+  reportInvalid?: (fnName: string, message: string, field: string) => void,
+): void {
+  if (reportInvalid === undefined || optsExpr === undefined || optsExpr.kind !== "object") return;
+  for (const property of optsExpr.properties) {
+    if (property.key !== key) continue;
+    const value = staticNumberValue(property.value);
+    if (value !== undefined && !rule(value)) {
+      reportInvalid(fnName, `option "${key}" must be ${ruleLabel}`, key);
+    }
+  }
 }
 
 function validateColorExpression(
@@ -419,6 +424,7 @@ function inspectCanvasCommand(
   command: string,
   args: readonly ExprAst[],
   report: (fnName: string, value: string) => void,
+  reportInvalid?: (fnName: string, message: string, field: string) => void,
 ): void {
   switch (command) {
     case "clear":
@@ -428,15 +434,26 @@ function inspectCanvasCommand(
       return;
     case "rect":
       validateOptionColors(fnName, args[4], ["fill", "stroke"], true, report);
+      validateLiteralNumberOption(fnName, args[4], "strokeWidth", isValidCanvasStrokeWidth, "1-8", reportInvalid);
+      validateLiteralNumberOption(fnName, args[4], "radius", isValidCanvasRadius, "0-24", reportInvalid);
       return;
     case "line":
       validateOptionColors(fnName, args[4], ["stroke"], true, report);
+      validateLiteralNumberOption(fnName, args[4], "strokeWidth", isValidCanvasStrokeWidth, "1-8", reportInvalid);
       return;
     case "circle":
       validateOptionColors(fnName, args[3], ["fill", "stroke"], true, report);
+      validateLiteralNumberOption(fnName, args[3], "strokeWidth", isValidCanvasStrokeWidth, "1-8", reportInvalid);
+      if (reportInvalid !== undefined && args[2] !== undefined) {
+        const radius = staticNumberValue(args[2]);
+        if (radius !== undefined && radius < 0) {
+          reportInvalid(fnName, "r must be non-negative", "r");
+        }
+      }
       return;
     case "path":
       validateOptionColors(fnName, args[1], ["fill", "stroke"], true, report);
+      validateLiteralNumberOption(fnName, args[1], "strokeWidth", isValidCanvasStrokeWidth, "1-8", reportInvalid);
       return;
     case "text":
       if (args[3] !== undefined && args[3].kind === "object") {
@@ -528,6 +545,19 @@ function scanCanvasDrawFunction(
       ),
     );
   };
+  const reportInvalid = (fnName: string, message: string, field: string): void => {
+    emit(
+      createDiagnostic(
+        W_CANVAS_INVALID,
+        `Canvas draw function "${fnName}" uses invalid numeric value: ${message}`,
+        {
+          key: planKey,
+          attr: "draw",
+          detail: { component: "Canvas", function: fnName, field },
+        },
+      ),
+    );
+  };
 
   const scan = (fnName: string): void => {
     if (visited.has(fnName)) return;
@@ -543,7 +573,7 @@ function scanCanvasDrawFunction(
         if (target.name !== undefined) {
           const callee = target.name;
           if (isLogicCanvasCommandName(callee)) {
-            inspectCanvasCommand(fnName, callee, node.arguments, reportColor);
+            inspectCanvasCommand(fnName, callee, node.arguments, reportColor, reportInvalid);
             return;
           }
           if (functionMap.has(callee)) {
@@ -648,12 +678,125 @@ function scanCanvasDrawFunction(
   scan(rootName);
 }
 
+/**
+ * Exact monotone fixed-point set of logic functions that call a Canvas command
+ * (directly or transitively), respecting logic-function shadowing of command
+ * names and terminating cleanly on recursive cycles.
+ */
+function computeCanvasCommandUsage(
+  functionMap: ReadonlyMap<string, LogicFunctionDecl>,
+): Map<string, boolean> {
+  const directCanvas = new Set<string>();
+  const logicCallees = new Map<string, Set<string>>();
+  for (const fn of functionMap.values()) {
+    const callees = new Set<string>();
+    let callsCanvas = false;
+    walkLogicBlock(
+      fn.body,
+      (root) => {
+        walkExprAst(root, (node) => {
+          if (node.kind !== "call") return;
+          const target = callTargetOf(node);
+          if (target.name === undefined) return;
+          // Runtime buildExprFunctions resolves logic functions before Canvas
+          // command bindings, so functionMap membership wins on shadowed names.
+          if (functionMap.has(target.name)) {
+            callees.add(target.name);
+          } else if (CANVAS_COMMAND_SET.has(target.name)) {
+            callsCanvas = true;
+          }
+        });
+      },
+      () => {},
+      () => {},
+    );
+    logicCallees.set(fn.name, callees);
+    if (callsCanvas) directCanvas.add(fn.name);
+  }
+
+  const uses = new Map<string, boolean>();
+  for (const name of functionMap.keys()) uses.set(name, directCanvas.has(name));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const name of functionMap.keys()) {
+      if (uses.get(name) === true) continue;
+      const callees = logicCallees.get(name);
+      if (callees === undefined) continue;
+      let any = false;
+      for (const callee of callees) {
+        if (uses.get(callee) === true) {
+          any = true;
+          break;
+        }
+      }
+      if (any) {
+        uses.set(name, true);
+        changed = true;
+      }
+    }
+  }
+  return uses;
+}
+
+function expandLogicReachable(
+  initial: ReadonlySet<string>,
+  functionMap: ReadonlyMap<string, LogicFunctionDecl>,
+): Set<string> {
+  const seen = new Set<string>(initial);
+  const stack = Array.from(initial);
+  while (stack.length > 0) {
+    const name = stack.pop();
+    if (name === undefined) continue;
+    const fn = functionMap.get(name);
+    if (fn === undefined) continue;
+    walkLogicBlock(
+      fn.body,
+      (root) => {
+        walkExprAst(root, (node) => {
+          if (node.kind !== "call") return;
+          const target = callTargetOf(node);
+          if (
+            target.name !== undefined &&
+            functionMap.has(target.name) &&
+            !seen.has(target.name)
+          ) {
+            seen.add(target.name);
+            stack.push(target.name);
+          }
+        });
+      },
+      () => {},
+      () => {},
+    );
+  }
+  return seen;
+}
+
 function validateLogicFunctionReferences(
   functionMap: ReadonlyMap<string, LogicFunctionDecl>,
   canvasReachable: ReadonlySet<string>,
+  nonCanvasLogicReachable: ReadonlySet<string>,
   emit: (diagnostic: Diagnostic) => void,
 ): void {
+  const canvasUsage = computeCanvasCommandUsage(functionMap);
   for (const fn of functionMap.values()) {
+    // Functions called outside Canvas draw mode (including dual-use functions
+    // also used from <Canvas draw>) may not execute Canvas commands.
+    const outsideDraw =
+      !canvasReachable.has(fn.name) || nonCanvasLogicReachable.has(fn.name);
+    if (outsideDraw && canvasUsage.get(fn.name) === true) {
+      emit(
+        createDiagnostic(
+          W_LOGIC_WRITE_IN_EXPR,
+          `Logic function "${fn.name}" calls a Canvas command outside Canvas draw mode`,
+          {
+            attr: "logic",
+            detail: { function: fn.name, reason: "canvas-command-outside-draw" },
+          },
+        ),
+      );
+    }
     if (canvasReachable.has(fn.name)) continue;
     walkLogicBlock(
       fn.body,
@@ -1136,6 +1279,17 @@ export function checkAnswer(
     );
   };
 
+  const nonCanvasLogicRoots = new Set<string>();
+  const collectLogicRoot = (root: ExprAst): void => {
+    walkExprAst(root, (node) => {
+      if (node.kind !== "call") return;
+      const target = callTargetOf(node);
+      if (target.name !== undefined && functionMap.has(target.name)) {
+        nonCanvasLogicRoots.add(target.name);
+      }
+    });
+  };
+
   for (const plan of plans) {
     const bindAttr = plan.attrs["bind"];
     if (bindAttr !== undefined) {
@@ -1176,6 +1330,23 @@ export function checkAnswer(
 
     for (const attrName of Object.keys(plan.attrs)) {
       const attr = plan.attrs[attrName];
+      if (!(plan.name === "Canvas" && attrName === "draw")) {
+        if (attr.kind === "expr" && attr.ast !== undefined) {
+          collectLogicRoot(attr.ast);
+        }
+        if (attr.action !== undefined) {
+          walkActionNode(
+            attr.action.ast,
+            collectLogicRoot,
+            (actionNode) => {
+              // Action AST function nodes carry callee in name (e.g. `() => draw()`).
+              if (actionNode.kind === "function" && functionMap.has(actionNode.name)) {
+                nonCanvasLogicRoots.add(actionNode.name);
+              }
+            },
+          );
+        }
+      }
       if (attr.kind === "expr" && attr.ast !== undefined) {
         validateReadOnlyExpressionCalls(
           attr.ast,
@@ -1287,7 +1458,8 @@ export function checkAnswer(
   }
 
   if (allowLogic) {
-    validateLogicFunctionReferences(functionMap, canvasReachable, emit);
+    const nonCanvasLogicReachable = expandLogicReachable(nonCanvasLogicRoots, functionMap);
+    validateLogicFunctionReferences(functionMap, canvasReachable, nonCanvasLogicReachable, emit);
     for (const fn of functionMap.values()) {
       walkLogicBlock(
         fn.body,

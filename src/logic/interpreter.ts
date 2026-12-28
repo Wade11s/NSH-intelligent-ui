@@ -61,6 +61,11 @@ import {
   type ResolvedLogicBudget,
   mergeLogicBudget,
 } from "./budget";
+import {
+  isValidCanvasColorValue,
+  isValidCanvasRadius,
+  isValidCanvasStrokeWidth,
+} from "./canvas-rules";
 
 export type LogicExecutionMode = "action" | "readonly" | "canvas";
 
@@ -740,17 +745,6 @@ function evaluateExpr(ctx: ExecContext, ast: ExprAst): unknown {
 // Canvas commands
 // ---------------------------------------------------------------------------
 
-function isThemeColor(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0 || value.length > 64) {
-    return false;
-  }
-  if (value === "none") return true;
-  if (value.indexOf("#") >= 0) return false;
-  if (value.indexOf("(") >= 0 || value.indexOf(")") >= 0) return false;
-  if (value.indexOf(" ") >= 0 || value.indexOf(";") >= 0) return false;
-  return /^[a-z][a-z0-9-]*$/.test(value);
-}
-
 function invalidCanvas(message: string, detail?: unknown): LogicAbortError {
   return new LogicAbortError(W_CANVAS_INVALID, message, detail);
 }
@@ -808,8 +802,7 @@ function validateColorOption(
 ): void {
   if (!hasOwn(opts, key)) return;
   const value = opts[key];
-  if (allowNone && value === "none") return;
-  if (!isThemeColor(value)) {
+  if (!isValidCanvasColorValue(value, allowNone)) {
     throw invalidCanvas(`${command}() ${key} must be a theme token name`, {
       command,
       option: key,
@@ -823,7 +816,7 @@ function validateStrokeWidth(
 ): void {
   if (!hasOwn(opts, "strokeWidth")) return;
   const value = opts.strokeWidth;
-  if (!isFiniteNumber(value) || value < 1 || value > 8) {
+  if (!isValidCanvasStrokeWidth(value)) {
     throw invalidCanvas(`${command}() strokeWidth must be 1-8`, { command });
   }
 }
@@ -838,7 +831,7 @@ function buildCanvasCommand(
       requireArgs("clear", args, 0, 1);
       const command: Record<string, unknown> = { op: "clear" };
       if (args.length === 1 && args[0] !== undefined) {
-        if (!isThemeColor(args[0])) {
+        if (!isValidCanvasColorValue(args[0], true)) {
           throw invalidCanvas("clear() fill must be a theme token name");
         }
         command.fill = args[0];
@@ -861,7 +854,7 @@ function buildCanvasCommand(
       validateStrokeWidth(opts, "rect");
       if (hasOwn(opts, "radius")) {
         const radius = opts.radius;
-        if (!isFiniteNumber(radius) || radius < 0 || radius > 24) {
+        if (!isValidCanvasRadius(radius)) {
           throw invalidCanvas("rect() radius must be 0-24", { command: "rect" });
         }
       }
