@@ -177,7 +177,7 @@ export class AnswerCompilerPass {
     const textForCheck = snap.truncated
       ? `${this.lexer.raw} `
       : this.lexer.raw;
-    return checkAnswer(textForCheck, {
+    const result = checkAnswer(textForCheck, {
       specs,
       ...(this.options.tools !== undefined ? { tools: this.options.tools } : {}),
       ...(this.options.allowInlineExpressions !== undefined
@@ -192,6 +192,31 @@ export class AnswerCompilerPass {
         : {}),
       ...(this.options.budget !== undefined ? { budget: this.options.budget } : {}),
     });
+    if (!snap.truncated) return result;
+    // Report true received length (not maxAnswerChars + 1 sentinel length) in
+    // stats.chars and the E_ANSWER_TOO_LARGE message/detail, matching full-text
+    // runCompilerPass reporting while keeping native truncation stats/valid.
+    const totalChars = this.lexer.totalRawLength;
+    const diagnostics = result.diagnostics.map((d) =>
+      d.code === "E_ANSWER_TOO_LARGE"
+        ? {
+            ...d,
+            message: `Answer length ${totalChars} exceeds ${effectiveMaxChars} characters`,
+            detail: {
+              ...(d.detail !== undefined && typeof d.detail === "object"
+                ? (d.detail as Record<string, unknown>)
+                : {}),
+              length: totalChars,
+              limit: effectiveMaxChars,
+            },
+          }
+        : d,
+    );
+    return {
+      ...result,
+      diagnostics,
+      stats: { ...result.stats, chars: totalChars },
+    };
   }
 }
 

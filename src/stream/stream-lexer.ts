@@ -535,11 +535,11 @@ function collectAutolinkStarts(raw: string): Set<number> {
       pendingLt = i;
     } else if (code === 62) {
       if (pendingLt >= 0) {
-        if (i - pendingLt - 1 <= 4096) {
-          const inner = raw.slice(pendingLt + 1, i);
-          if (AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner)) {
-            starts.add(pendingLt);
-          }
+        // Intervals are disjoint, so total slice + anchored regex work is O(n)
+        // without needing an inner length cap (preserves long URI autolinks).
+        const inner = raw.slice(pendingLt + 1, i);
+        if (AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner)) {
+          starts.add(pendingLt);
         }
         pendingLt = -1;
       }
@@ -865,6 +865,11 @@ export class StreamLexer {
    */
   get raw(): string {
     return this.rawText;
+  }
+
+  /** Full received character count before `maxAnswerChars` retention cap. */
+  get totalRawLength(): number {
+    return this.rawLengthTotal;
   }
 
   get streaming(): boolean {
