@@ -661,6 +661,30 @@ test("inline expression policy validates, escapes, and holds back unclosed brace
   expect(final.heldBack).toBe("");
 });
 
+test("inline literal fallback escapes backslashes and angle brackets against MDX spoofing", () => {
+  const invalid = lexStream(`{oops <IUINode key="n1"/>}`, { specs, streaming: false });
+  expect(invalid.normalized).toBe('\\{oops \\<IUINode key="n1"/>\\}');
+  const invalidDoc = JSON.stringify(TextView.parse(invalid.normalized, { mdx: true }));
+  expect(invalidDoc).not.toContain(`"name":"IUINode"`);
+  expect(invalidDoc).not.toContain(`"name":"expression"`);
+
+  const unclosed = lexStream(`{unclosed <IUIGroup key="g1">`, { specs, streaming: false });
+  const unclosedDoc = JSON.stringify(TextView.parse(unclosed.normalized, { mdx: true }));
+  expect(unclosedDoc).not.toContain(`"name":"IUIGroup"`);
+  expect(unclosedDoc).not.toContain(`"name":"IUINode"`);
+
+  const disabled = lexStream(`{\\{1+1\\}} and {a < b} and {<IUINode key="n1"/>}`, {
+    specs,
+    streaming: false,
+    allowInlineExpressions: false,
+  });
+  expect(disabled.diagnostics).toEqual([]);
+  const disabledJson = JSON.stringify(TextView.parse(disabled.normalized, { mdx: true }));
+  expect(disabledJson).not.toContain(`"name":"IUINode"`);
+  expect(disabledJson).not.toContain(`"name":"IUIGroup"`);
+  expect(disabledJson).not.toContain(`"name":"expression"`);
+});
+
 test("action props only compile from expressions; literals and bools never execute", () => {
   const literal = lexStream(
     `<Button label="x" onPress="set('isAdmin', true)" />`,

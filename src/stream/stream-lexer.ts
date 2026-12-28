@@ -444,9 +444,18 @@ function consumeToTagEnd(raw: string, from: number): number {
   return length;
 }
 
-/** Escape braces so TextView's MDX parser renders literal/static text. */
+/**
+ * Escape literal fallback text so TextView's MDX parser renders only plain text.
+ * Order matters: backslashes first (preserve parity), then `<` (blocks embedded
+ * `<IUINode>`/`<IUIGroup>`/HTML custom tags), then braces. Strings without `\` or
+ * `<` produce the exact same output as the historical brace-only escape.
+ */
 function escapeInlineLiteral(text: string): string {
-  return text.replace(/\{/g, "\\{").replace(/\}/g, "\\}");
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/</g, "\\<")
+    .replace(/\{/g, "\\{")
+    .replace(/\}/g, "\\}");
 }
 
 function findActionCall(node: ExprAst): string | undefined {
