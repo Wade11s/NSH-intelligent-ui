@@ -795,6 +795,46 @@ test("reset starts a fresh answer and ignores writes from the previous generatio
   expect(store.has("late")).toBe(false);
 });
 
+test("reset reuses top-level signal identities and notifies existing computed/effect subscribers", () => {
+  const store = createAnswerStore();
+  store.pushDelta("initial text");
+  store.pushReasoning("thinking");
+  const textComp = computed(() => store.text());
+  const finishedComp = computed(() => store.finished());
+  const streamingComp = computed(() => store.streaming());
+  const errorComp = computed(() => store.error());
+  const finishReasonComp = computed(() => store.finishReason());
+  const reasonComp = computed(() => store.reasoning());
+
+  expect(textComp()).toBe("initial text");
+  expect(finishedComp()).toBe(false);
+  expect(streamingComp()).toBe(true);
+  expect(errorComp()).toBeUndefined();
+  expect(finishReasonComp()).toBeUndefined();
+  expect(reasonComp()).toBe("thinking");
+
+  expect(store.reset()).toBe(true);
+  // Re-read cached computeds without re-creating them: signal identity preserved.
+  expect(textComp()).toBe("");
+  expect(finishedComp()).toBe(false);
+  expect(streamingComp()).toBe(true);
+  expect(reasonComp()).toBe("");
+
+  store.pushDelta("next answer");
+  expect(textComp()).toBe("next answer");
+  store.fail("E_TEST", "boom");
+  expect(errorComp()).toBe("boom");
+  expect(finishedComp()).toBe(true);
+  expect(finishReasonComp()).toBe("error");
+
+  expect(store.reset()).toBe(true);
+  expect(errorComp()).toBeUndefined();
+  expect(finishReasonComp()).toBeUndefined();
+  expect(finishedComp()).toBe(false);
+  store.dispose();
+  expect(store.reset()).toBe(false);
+});
+
 test("dispose runs cleanups once, clears timers, and tears down schedulers", async () => {
   let attaches = 0;
   let schedulerDisposes = 0;

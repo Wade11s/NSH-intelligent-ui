@@ -999,14 +999,29 @@ export class AnswerStore {
     };
   }
 
-  /** Restore fresh empty state for a new answer on the same store object. */
+  /**
+   * Restore fresh empty state for a new answer on the same store object.
+   * Top-level signals keep their identities so existing effects/views stay
+   * subscribed; per-answer cell/slot maps are cleared by `teardownAnswer()` and
+   * old per-cell readers remain isolated to the previous answer generation.
+   */
   reset(): boolean {
     if (this.disposed) return false;
     this.generation += 1;
     this.teardownAnswer();
     this.controller = new AbortController();
     this.collector.clear();
-    this.initSignals();
+    this.textSignal.set("");
+    this.reasoningSignal.set("");
+    this.finishedSignal.set(false);
+    this.disposedSignal.set(false);
+    this.errorSignal.set(undefined);
+    this.errorCodeSignal.set(undefined);
+    this.finishReasonSignal.set(undefined);
+    this.usageSignal.set(undefined);
+    this.metaSignal.set(undefined);
+    this.missingStateVersion.update((version) => version + 1);
+    this.missingDataVersion.update((version) => version + 1);
     this.attachSchedulers();
     return true;
   }

@@ -1177,7 +1177,11 @@ function dispatchCustomNode(
 // <IntelligentAnswer>
 // ---------------------------------------------------------------------------
 
-export function IntelligentAnswer(props: IntelligentAnswerProps) {
+type IntelligentAnswerSessionProps = IntelligentAnswerProps & {
+  sessionStore: AnswerStore;
+};
+
+function IntelligentAnswerSession(props: IntelligentAnswerSessionProps) {
   // Theme adapter component overrides apply below explicit host components.
   const themedComponents =
     props.themeAdapter !== undefined
@@ -1307,21 +1311,10 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
     }
   }
 
-  const providedStore = props.store;
-  let store: AnswerStore;
-  let ownsStore = false;
-  if (providedStore !== undefined && providedStore !== null) {
-    store = providedStore;
-  } else {
-    ownsStore = true;
-    store = createAnswerStore({
-      ...(tools !== undefined ? { tools } : {}),
-      ...(onEvent !== undefined ? { onEvent } : {}),
-    });
-    cleanup(() => {
-      store.dispose();
-    });
-  }
+  // Fixed for this session's lifetime: the outer IntelligentAnswer wraps this
+  // component in an <Each> keyed by store identity, so a store swap builds a
+  // fresh session and disposes this session's subscriptions/cleanups.
+  const store = props.sessionStore;
 
   // Deliver diagnostics solely from the store's bounded collector, so both
   // internal and external store diagnostics (including action failures) reach
@@ -1669,6 +1662,38 @@ export function IntelligentAnswer(props: IntelligentAnswerProps) {
         />
       </ErrorBoundary>
     </View>
+  );
+}
+
+/**
+ * Public `<IntelligentAnswer>` wrapper. Owns the internal store when `props.store`
+ * is omitted and keys an inner session component by the active store instance so
+ * swapping `props.store` (SPEC §7.1 regenerate path) rebinds rendering, logic,
+ * lexer state and actions to the new store without disposing host-owned stores.
+ */
+export function IntelligentAnswer(props: IntelligentAnswerProps) {
+  let internalStore: AnswerStore | undefined;
+  const activeStore = (): AnswerStore => {
+    const provided = props.store;
+    if (provided !== undefined && provided !== null) return provided;
+    if (internalStore === undefined) {
+      internalStore = createAnswerStore({
+        ...(props.tools !== undefined ? { tools: props.tools } : {}),
+        ...(props.onEvent !== undefined ? { onEvent: props.onEvent } : {}),
+      });
+    }
+    return internalStore;
+  };
+  cleanup(() => {
+    if (internalStore !== undefined) internalStore.dispose();
+  });
+
+  return (
+    <Each of={[activeStore()]} key={(item: AnswerStore) => item}>
+      {(item: () => AnswerStore) => (
+        <IntelligentAnswerSession {...props} sessionStore={item()} />
+      )}
+    </Each>
   );
 }
 

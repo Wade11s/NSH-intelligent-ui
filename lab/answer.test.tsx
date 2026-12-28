@@ -212,6 +212,34 @@ test("external store action diagnostics reach onDiagnostic via subscription", as
   await waitTextContains(app, "W_UNKNOWN_TOOL");
 });
 
+test("store.reset() regenerates a live IntelligentAnswer without remounting host state", async () => {
+  const app = await open("./answer-reset-regenerate.tsx");
+  await app.waitFor("text:First body");
+  await app.press("label:ResetOnly");
+  await app.waitUntil(() => !app.texts().includes("First body"));
+  await app.press("label:PushSecond");
+  await app.waitFor("text:Second body");
+});
+
+test("swapping the store prop rebinds rendering and actions without disposing host stores", async () => {
+  const app = await open("./answer-store-swap.tsx");
+  await app.waitFor("text:STORE_ONE");
+  await app.press("label:DoWrite");
+  await app.waitFor("text:COUNTS 1:0");
+
+  await app.press("label:SwapStore");
+  await app.waitFor("text:STORE_TWO");
+  expect(app.texts()).not.toContain("STORE_ONE");
+
+  await app.press("label:DoWrite");
+  await app.waitFor("text:COUNTS 1:1");
+
+  await app.press("label:ToggleAnswer");
+  await app.press("label:ToggleAnswer");
+  await app.waitFor("text:STORE_TWO");
+  await app.waitFor("text:DISPOSED 0:0");
+});
+
 test("external store is not disposed on unmount", async () => {
   const app = await open("./answer-store.tsx");
   await app.waitFor("text:Hello.");
