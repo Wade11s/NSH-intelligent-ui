@@ -71,10 +71,11 @@ export type LogicExecutionMode = "action" | "readonly" | "canvas";
 
 export interface LogicStateApi {
   get(key: string): unknown;
-  set(key: string, value: unknown): void;
+  set(key: string, value: unknown): boolean | void;
   has?(key: string): boolean;
   reset?(key: string): void;
   getInitial?(key: string): unknown;
+  delete?(key: string): void;
 }
 
 export type LogicStateInput = LogicStateApi | Record<string, unknown>;
@@ -113,7 +114,7 @@ export interface LogicInvokeOptions {
   /** State source: an API object or a plain object (default empty object). */
   state?: LogicStateInput;
   getState?: (key: string) => unknown;
-  setState?: (key: string, value: unknown) => void;
+  setState?: (key: string, value: unknown) => boolean | void;
   resetState?: (key: string) => void;
   getInitialState?: (key: string) => unknown;
   initialValues?: Record<string, unknown>;
@@ -174,9 +175,11 @@ interface PendingWrite {
 
 interface StateAdapter {
   get(key: string): unknown;
-  set(key: string, value: unknown): void;
+  set(key: string, value: unknown): boolean | void;
   reset(key: string): void;
   getInitial(key: string): unknown;
+  has?(key: string): boolean;
+  delete?(key: string): void;
 }
 
 interface ExecContext {
@@ -332,16 +335,17 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
         }
         return undefined;
       });
-    const set =
+    const set: (key: string, value: unknown) => boolean | void =
       explicitSet ??
-      ((key: string, value: unknown) => {
+      ((key: string, value: unknown): boolean | void => {
         if (isStateApi(fallback)) {
-          fallback.set(key, value);
-          return;
+          return fallback.set(key, value);
         }
         if (fallback !== null && typeof fallback === "object") {
           setOwn(fallback as Record<string, unknown>, key, value);
+          return true;
         }
+        return false;
       });
     const getInitial =
       explicitInitial ??
@@ -363,7 +367,18 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
         }
         set(key, getInitial(key));
       });
-    return { get, set, reset, getInitial };
+    const fbApi = isStateApi(fallback) ? fallback : undefined;
+    const hasFn =
+      fbApi !== undefined && typeof fbApi.has === "function"
+        ? fbApi.has.bind(fbApi)
+        : fbApi === undefined && fallback !== null && typeof fallback === "object"
+          ? (key: string) => hasOwn(fallback, key)
+          : undefined;
+    const deleteFn =
+      fbApi !== undefined && typeof fbApi.delete === "function"
+        ? fbApi.delete.bind(fbApi)
+        : undefined;
+    return { get, set, reset, getInitial, has: hasFn, delete: deleteFn };
   }
 
   if (isStateApi(state)) {
@@ -385,6 +400,11 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
           api.set(key, getInitial(key));
         }),
       getInitial,
+      // Only expose has/delete when they are genuine key operations — never
+      // synthesize has from get() !== undefined (wrong for undefined values)
+      // or delete from reset() (reset may recreate an initial value).
+      has: typeof api.has === "function" ? api.has.bind(api) : undefined,
+      delete: typeof api.delete === "function" ? api.delete.bind(api) : undefined,
     };
   }
 
@@ -415,6 +435,15 @@ function createStateAdapter(options: LogicInvokeOptions): StateAdapter {
     },
     set: (key, value) => {
       setOwn(record, key, value);
+      return true;
+    },
+    has: (key) => hasOwn(record, key),
+    delete: (key) => {
+      try {
+        delete record[key];
+      } catch {
+        setOwn(record, key, undefined);
+      }
     },
     reset:
       explicitReset ??
@@ -508,25 +537,48 @@ function commitWrites(ctx: ExecContext): void {
   try {
     for (const [key, pending] of ctx.pendingWrites) {
       const previous = ctx.state.get(key);
-      const hadPrevious = previous !== undefined;
+      const hadPrevious =
+        typeof ctx.state.has === "function"
+          ? ctx.state.has(key)
+          : previous !== undefined;
+      // Record prior state before applying so rollback also covers custom
+      // adapters that throw or return false after mutating the key.
+      applied.push({ key, previous, hadPrevious });
+      let written: boolean | void = undefined;
       if (pending.kind === "set") {
-        ctx.state.set(key, pending.value);
+        written = ctx.state.set(key, pending.value);
       } else {
         ctx.state.reset(key);
       }
-      applied.push({ key, previous, hadPrevious });
+      const missingAfter =
+        pending.kind === "set" &&
+        typeof ctx.state.has === "function" &&
+        !ctx.state.has(key);
+      if (written === false || missingAfter) {
+        throw new LogicAbortError(
+          W_ACTION_FAILED,
+          `State write to "${key}" was rejected by the store`,
+          { key },
+        );
+      }
     }
   } catch (error) {
-    // Best-effort rollback of already-applied writes.
+    // Roll back already-applied writes to exact prior values and key presence.
     for (let i = applied.length - 1; i >= 0; i--) {
       const item = applied[i];
       try {
-        if (item.hadPrevious) ctx.state.set(item.key, item.previous);
-        else ctx.state.set(item.key, undefined);
+        if (item.hadPrevious) {
+          ctx.state.set(item.key, item.previous);
+        } else if (typeof ctx.state.delete === "function") {
+          ctx.state.delete(item.key);
+        } else {
+          ctx.state.set(item.key, undefined);
+        }
       } catch {
         // ignore rollback failures
       }
     }
+    if (error instanceof LogicAbortError) throw error;
     const message = error instanceof Error ? error.message : "state commit failed";
     throw abortRuntime(`State commit failed: ${message}`);
   }
@@ -1611,7 +1663,14 @@ async function dispatchEffects(
     }
     if (effect.intoKey !== undefined) {
       try {
-        state.set(effect.intoKey, result);
+        const written = state.set(effect.intoKey, result);
+        if (written === false) {
+          reporter.report(
+            W_ACTION_FAILED,
+            "Writing call() result was rejected by state store",
+            { key: effect.intoKey, toolId: effect.toolId },
+          );
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "state write failed";
         reporter.report(
