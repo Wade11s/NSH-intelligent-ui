@@ -118,6 +118,21 @@ describe("AnswerCompilerPass", () => {
     expect(canvasResult.stats.valid).toBe(true);
   });
 
+  test("finish preserves E_ANSWER_TOO_LARGE and stats.truncated after StreamLexer caps retained text", () => {
+    const pass = new AnswerCompilerPass({ maxAnswerChars: 100 });
+    pass.feed("Hello " + "x".repeat(500));
+    expect(pass.text.length).toBeLessThanOrEqual(100);
+    const result = pass.finish();
+    expect(result.stats.truncated).toBe(true);
+    expect(result.diagnostics.some((d) => d.code === "E_ANSWER_TOO_LARGE")).toBe(true);
+    expect(result.stats.valid).toBe(false);
+    expect(result.stats.chars).toBe(506);
+    expect(result.stats.diagnostics.retained).toBe(result.diagnostics.length);
+    expect(result.stats.diagnostics.total).toBeGreaterThanOrEqual(
+      result.stats.diagnostics.retained,
+    );
+  });
+
   test("tools option validates source names", () => {
     const result = runCompilerPass(SOURCE_ANSWER, { tools: ["other.tool"] });
     expect(result.diagnostics.map((d) => d.code)).toContain("W_UNKNOWN_TOOL");

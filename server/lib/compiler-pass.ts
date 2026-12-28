@@ -33,6 +33,7 @@ import {
 } from "../../src/prompt/index.tsx";
 import {
   StreamLexer,
+  STREAM_DEFAULT_MAX_ANSWER_CHARS,
   type NodePlan,
   type SpecInput,
 } from "../../src/stream/stream-lexer.ts";
@@ -94,18 +95,25 @@ export interface CompilerPassOptions {
 export class AnswerCompilerPass {
   private readonly lexer: StreamLexer;
   private readonly options: CompilerPassOptions;
+  private readonly effectiveMaxChars: number;
   private readonly seenSourceKeys = new Set<string>();
 
   constructor(options: CompilerPassOptions = {}) {
     this.options = options;
     const specs = options.specs ?? builtinSpecs();
+    // Match StreamLexer.normalizeLimit exactly (floor finite >= 1 else default).
+    const rawMaxChars = options.maxAnswerChars;
+    this.effectiveMaxChars =
+      typeof rawMaxChars === "number" &&
+      Number.isFinite(rawMaxChars) &&
+      Math.floor(rawMaxChars) >= 1
+        ? Math.floor(rawMaxChars)
+        : STREAM_DEFAULT_MAX_ANSWER_CHARS;
     this.lexer = new StreamLexer({
       specs,
       streaming: true,
       allowInlineExpressions: options.allowInlineExpressions !== false,
-      ...(options.maxAnswerChars !== undefined
-        ? { maxAnswerChars: options.maxAnswerChars }
-        : {}),
+      maxAnswerChars: this.effectiveMaxChars,
       ...(options.maxNodes !== undefined ? { maxNodes: options.maxNodes } : {}),
       ...(options.maxDiagnostics !== undefined
         ? { maxDiagnostics: options.maxDiagnostics }
@@ -113,7 +121,7 @@ export class AnswerCompilerPass {
     });
   }
 
-  /** Raw answer text fed so far. */
+  /** Retained answer prefix fed so far (bounded by lexer's `maxAnswerChars`). */
   get text(): string {
     return this.lexer.raw;
   }
@@ -159,7 +167,17 @@ export class AnswerCompilerPass {
   /** Finalize the lexer and run the full `checkAnswer` validation pass. */
   finish(): CheckAnswerResult {
     const specs = this.options.specs ?? builtinSpecs();
-    return checkAnswer(this.lexer.raw, {
+    const snap = this.lexer.finalize();
+    // StreamLexer.raw retains at most maxAnswerChars chars. When overflowed,
+    // pass a 1-char sentinel so checkAnswer's own inner StreamLexer (> cap)
+    // triggers its native truncation path, E_ANSWER_TOO_LARGE diagnostic,
+    // stats.truncated and stats.valid/error counts without manual stat math;
+    // checkAnswer slices input back to exact maxAnswerChars before scanning.
+    const effectiveMaxChars = this.effectiveMaxChars;
+    const textForCheck = snap.truncated
+      ? `${this.lexer.raw} `
+      : this.lexer.raw;
+    const result = checkAnswer(textForCheck, {
       specs,
       ...(this.options.tools !== undefined ? { tools: this.options.tools } : {}),
       ...(this.options.allowInlineExpressions !== undefined
@@ -168,14 +186,37 @@ export class AnswerCompilerPass {
       ...(this.options.allowLogic !== undefined
         ? { allowLogic: this.options.allowLogic }
         : {}),
-      ...(this.options.maxAnswerChars !== undefined
-        ? { maxAnswerChars: this.options.maxAnswerChars }
-        : {}),
+      maxAnswerChars: effectiveMaxChars,
       ...(this.options.maxNodes !== undefined
         ? { maxNodes: this.options.maxNodes }
         : {}),
       ...(this.options.budget !== undefined ? { budget: this.options.budget } : {}),
     });
+    if (!snap.truncated) return result;
+    // Report true received length (not maxAnswerChars + 1 sentinel length) in
+    // stats.chars and the E_ANSWER_TOO_LARGE message/detail, matching full-text
+    // runCompilerPass reporting while keeping native truncation stats/valid.
+    const totalChars = this.lexer.totalRawLength;
+    const diagnostics = result.diagnostics.map((d) =>
+      d.code === "E_ANSWER_TOO_LARGE"
+        ? {
+            ...d,
+            message: `Answer length ${totalChars} exceeds ${effectiveMaxChars} characters`,
+            detail: {
+              ...(d.detail !== undefined && typeof d.detail === "object"
+                ? (d.detail as Record<string, unknown>)
+                : {}),
+              length: totalChars,
+              limit: effectiveMaxChars,
+            },
+          }
+        : d,
+    );
+    return {
+      ...result,
+      diagnostics,
+      stats: { ...result.stats, chars: totalChars },
+    };
   }
 }
 
