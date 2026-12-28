@@ -644,7 +644,7 @@ export const parseBind = buildBindPlan;
 
 export interface ActionStateApi {
   get(key: string): unknown;
-  set(key: string, value: unknown): void;
+  set(key: string, value: unknown): boolean | void;
   has?(key: string): boolean;
   reset?(key: string): void;
   getInitial?(key: string): unknown;
@@ -791,7 +791,13 @@ function stateSet(state: ActionState, key: string, value: unknown): void {
     throw new ExprRuntimeError(W_ACTION_FAILED, `Invalid state key "${key}"`);
   }
   if (isActionStateApi(state)) {
-    state.set(key, value);
+    const written = state.set(key, value);
+    if (written === false) {
+      throw new ExprRuntimeError(W_ACTION_FAILED, `State write to "${key}" was rejected`);
+    }
+    if (typeof state.has === "function" && !state.has(key)) {
+      throw new ExprRuntimeError(W_ACTION_FAILED, `State write to "${key}" did not persist`);
+    }
     return;
   }
   const record = state as Record<string, unknown>;
@@ -1229,7 +1235,7 @@ export function initializeBoundCell(
   if (stateHas(state, path)) return false;
   try {
     stateSet(state, path, initial);
-    return true;
+    return stateHas(state, path);
   } catch {
     return false;
   }

@@ -122,10 +122,12 @@ export interface StoreBindOptions extends StoreActionOptions {
 
 export interface StoreStateApi {
   get(key: string): unknown;
-  set(key: string, value: unknown): void;
+  set(key: string, value: unknown): boolean | void;
   has(key: string): boolean;
   reset(key: string): void;
   getInitial(key: string): unknown;
+  /** Remove a dynamically created cell completely (used for transaction rollback). */
+  delete?(key: string): void;
 }
 
 interface StateCell {
@@ -301,14 +303,15 @@ export class AnswerStore {
 
     this.stateApi = {
       get: (key) => this.get(key),
-      set: (key, value) => {
-        this.set(key, value);
-      },
+      set: (key, value) => this.set(key, value),
       has: (key) => this.has(key),
       reset: (key) => {
         this.resetCell(key);
       },
       getInitial: (key) => this.getInitial(key),
+      delete: (key) => {
+        this.removeStateCell(key);
+      },
     };
 
     this.attachSchedulers();
@@ -477,6 +480,23 @@ export class AnswerStore {
   /** Alias matching the IU-Action `initializeBoundCell` helper name. */
   initializeBoundCell(key: string, initial: unknown): boolean {
     return this.initializeCell(key, initial);
+  }
+
+  /**
+   * Remove a state cell entirely (used to roll back creation of a new key in a
+   * failed transaction so no phantom `undefined` cell or budget slot remains).
+   */
+  removeStateCell(key: string): boolean {
+    if (this.disposed || typeof key !== "string" || !isValidStateKey(key)) return false;
+    const cell = this.cells.get(key);
+    if (cell === undefined) return false;
+    this.cells.delete(key);
+    // Notify old cell readers after removal so they re-subscribe as missing.
+    cell.signal.set(undefined);
+    const tracker = this.missingStateSignals.get(key);
+    if (tracker !== undefined) tracker.update((version) => version + 1);
+    this.missingStateVersion.update((version) => version + 1);
+    return true;
   }
 
   /** Reset one cell to its initial value (used by `reset('path')` actions). */
@@ -1229,8 +1249,8 @@ export class AnswerStore {
         return this.get(key);
       },
       set: (key, value) => {
-        if (this.disposed || generation !== this.generation) return;
-        this.set(key, value);
+        if (this.disposed || generation !== this.generation) return false;
+        return this.set(key, value);
       },
       has: (key) => {
         if (this.disposed || generation !== this.generation) return false;
@@ -1243,6 +1263,10 @@ export class AnswerStore {
       getInitial: (key) => {
         if (this.disposed || generation !== this.generation) return undefined;
         return this.getInitial(key);
+      },
+      delete: (key) => {
+        if (this.disposed || generation !== this.generation) return;
+        this.removeStateCell(key);
       },
     };
   }
