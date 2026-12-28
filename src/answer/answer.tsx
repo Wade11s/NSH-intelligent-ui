@@ -71,6 +71,7 @@ import {
   createAnswerStore,
   type AnswerStore,
 } from "../store/answer-store";
+import { ClientSourceScheduler } from "../store/source";
 import {
   type AttrPlan,
   type NodePlan,
@@ -1514,6 +1515,25 @@ function IntelligentAnswerSession(props: IntelligentAnswerSessionProps) {
     if (lexer.streaming !== streaming) result = lexer.setStreaming(streaming);
     if (lexer.raw !== raw) result = lexer.setRaw(raw);
     return result ?? lexer.snapshot();
+  });
+
+  // Client source tool scheduling (SPEC §3.6): if the host supplied client tools
+  // and did not attach custom SourceScheduler(s) on the store, attach a single
+  // built-in client scheduler and drive plan-aware schedulers from our existing
+  // incremental StreamLexer snapshot (no second full-text lexing per token).
+  if (tools !== undefined && tools !== null && !store.hasSourceSchedulers()) {
+    const clientSourceScheduler = new ClientSourceScheduler({
+      getTools: () => props.tools ?? tools,
+      serverManaged: () => props.serverManaged,
+    });
+    const detachSourceScheduler = store.attachSourceScheduler(clientSourceScheduler);
+    cleanup(detachSourceScheduler);
+  }
+  effect(() => {
+    // Re-run after store.reset()/dispose() so the re-attached scheduler is
+    // immediately synced from current plans and planDriven stays authoritative.
+    store.lifecycleVersion();
+    store.syncSourcePlans(snapshot().plans);
   });
 
   const compiledLogicFences = new Map<string, string>();

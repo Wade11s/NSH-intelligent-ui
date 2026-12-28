@@ -36,8 +36,8 @@ import {
   type NodePlan,
   type SpecInput,
 } from "../../src/stream/stream-lexer.ts";
-import type { ExprAst, ExprNode } from "../../src/expr/ast.ts";
-import { isBuiltinFunctionName } from "../../src/expr/builtins.ts";
+import type { ExprAst } from "../../src/expr/ast.ts";
+import { isServerSafeSourceArgs } from "../../src/expr/source-args.ts";
 import type { Frame } from "../../src/protocol/frames.ts";
 
 export interface SourceTagEvent {
@@ -65,67 +65,8 @@ export interface SourceTagEvent {
   plan: NodePlan;
 }
 
-const RUNTIME_ARG_ROOTS = new Set(["state", "data", "answer", "props"]);
-
-/**
- * Conservative AST walk deciding whether `args` may be evaluated on the
- * server without runtime state. `state.foo` is represented as a MemberNode
- * whose `object` is an IdentifierNode named "state"; the recursive walk
- * rejects that (and other runtime roots / free identifiers).
- */
-function isServerSafeArgsNode(node: ExprNode): boolean {
-  switch (node.kind) {
-    case "literal":
-      return true;
-    case "identifier":
-      if (RUNTIME_ARG_ROOTS.has(node.name)) return false;
-      // `Math.<method>(...)` is pure when called directly (checked in `call`).
-      return node.name === "Math";
-    case "array":
-      return node.elements.every((element) => isServerSafeArgsNode(element));
-    case "object":
-      return node.properties.every((property) =>
-        isServerSafeArgsNode(property.value),
-      );
-    case "unary":
-      return isServerSafeArgsNode(node.argument);
-    case "binary":
-    case "logical":
-      return (
-        isServerSafeArgsNode(node.left) && isServerSafeArgsNode(node.right)
-      );
-    case "conditional":
-      return (
-        isServerSafeArgsNode(node.test) &&
-        isServerSafeArgsNode(node.consequent) &&
-        isServerSafeArgsNode(node.alternate)
-      );
-    case "member": {
-      if (!isServerSafeArgsNode(node.object)) return false;
-      if (node.computed && typeof node.property !== "string") {
-        return isServerSafeArgsNode(node.property);
-      }
-      return true;
-    }
-    case "call": {
-      const callee = node.callee;
-      if (callee.kind === "identifier") {
-        if (!isBuiltinFunctionName(callee.name)) return false;
-      } else if (callee.kind === "member") {
-        if (!isServerSafeArgsNode(callee)) return false;
-      } else {
-        return false;
-      }
-      return node.arguments.every((argument) =>
-        isServerSafeArgsNode(argument),
-      );
-    }
-  }
-}
-
 function isServerSafeArgs(argsAst: ExprAst | undefined, hasArgs: boolean): boolean {
-  if (argsAst === undefined) return !hasArgs;
-  return isServerSafeArgsNode(argsAst);
+  return isServerSafeSourceArgs(argsAst, hasArgs);
 }
 
 export interface CompilerFeedResult {
