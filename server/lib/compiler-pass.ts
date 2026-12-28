@@ -95,18 +95,25 @@ export interface CompilerPassOptions {
 export class AnswerCompilerPass {
   private readonly lexer: StreamLexer;
   private readonly options: CompilerPassOptions;
+  private readonly effectiveMaxChars: number;
   private readonly seenSourceKeys = new Set<string>();
 
   constructor(options: CompilerPassOptions = {}) {
     this.options = options;
     const specs = options.specs ?? builtinSpecs();
+    // Match StreamLexer.normalizeLimit exactly (floor finite >= 1 else default).
+    const rawMaxChars = options.maxAnswerChars;
+    this.effectiveMaxChars =
+      typeof rawMaxChars === "number" &&
+      Number.isFinite(rawMaxChars) &&
+      Math.floor(rawMaxChars) >= 1
+        ? Math.floor(rawMaxChars)
+        : STREAM_DEFAULT_MAX_ANSWER_CHARS;
     this.lexer = new StreamLexer({
       specs,
       streaming: true,
       allowInlineExpressions: options.allowInlineExpressions !== false,
-      ...(options.maxAnswerChars !== undefined
-        ? { maxAnswerChars: options.maxAnswerChars }
-        : {}),
+      maxAnswerChars: this.effectiveMaxChars,
       ...(options.maxNodes !== undefined ? { maxNodes: options.maxNodes } : {}),
       ...(options.maxDiagnostics !== undefined
         ? { maxDiagnostics: options.maxDiagnostics }
@@ -166,12 +173,10 @@ export class AnswerCompilerPass {
     // triggers its native truncation path, E_ANSWER_TOO_LARGE diagnostic,
     // stats.truncated and stats.valid/error counts without manual stat math;
     // checkAnswer slices input back to exact maxAnswerChars before scanning.
-    const effectiveMaxChars =
-      this.options.maxAnswerChars ?? STREAM_DEFAULT_MAX_ANSWER_CHARS;
-    const textForCheck =
-      snap.truncated && this.lexer.raw.length === effectiveMaxChars
-        ? `${this.lexer.raw} `
-        : this.lexer.raw;
+    const effectiveMaxChars = this.effectiveMaxChars;
+    const textForCheck = snap.truncated
+      ? `${this.lexer.raw} `
+      : this.lexer.raw;
     return checkAnswer(textForCheck, {
       specs,
       ...(this.options.tools !== undefined ? { tools: this.options.tools } : {}),

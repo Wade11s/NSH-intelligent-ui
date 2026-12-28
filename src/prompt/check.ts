@@ -1500,7 +1500,16 @@ export function checkAnswer(
     truncated: snapshot.truncated,
   };
 
-  return { plans, diagnostics, stats };
+  // Plan-level diagnostics share the public answer diagnostic cap (checkAnswer
+  // uses a larger internal lexer cap internally only to count hidden errors).
+  const boundedPlans = plans.some((p) => p.diagnostics.length > maxDiagnostics)
+    ? plans.map((p) =>
+        p.diagnostics.length > maxDiagnostics
+          ? { ...p, diagnostics: p.diagnostics.slice(0, maxDiagnostics) }
+          : p,
+      )
+    : plans;
+  return { plans: boundedPlans, diagnostics, stats };
 }
 
 export type { ComponentSpec, EventSpec };

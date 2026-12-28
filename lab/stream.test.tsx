@@ -1,6 +1,7 @@
 import { expect, test } from "nsh/test";
 import { TextView } from "nsh/base";
 import {
+  checkAnswer,
   clearActionCache,
   clearExpressionCache,
   createRegistry,
@@ -614,6 +615,32 @@ test("per-node diagnostics are capped at maxDiagnostics and retained raw buffer 
   lx.reset();
   expect(lx.raw).toBe("");
   console.log("StreamLexer 25k 5-char push cycles ms:", Math.round(elapsed));
+
+  // Returned checkAnswer plans also share the public maxDiagnostics cap.
+  const checked = checkAnswer(tag);
+  expect(checked.diagnostics.length).toBeLessThanOrEqual(100);
+  expect(checked.plans[0].diagnostics.length).toBeLessThanOrEqual(100);
+});
+
+test("autolink detection has linear bounded cost on many tag-like '<' prefixes", async () => {
+  const hostile = "<a ".repeat(26666); // ~80k chars, many '<a ' and no '>'
+  const t0 = performance.now();
+  const snap = lexStream(hostile, { specs, streaming: false });
+  const singleMs = performance.now() - t0;
+  expect(snap.truncated).toBe(false);
+  expect(snap.plans.size).toBe(0);
+  expect(singleMs).toBeLessThan(500); // must stay well under native JS call watchdog
+
+  const lx = createStreamLexer({ specs, streaming: true });
+  for (let batch = 0; batch < 12; batch++) {
+    const b0 = performance.now();
+    for (let i = 0; i < 50; i++) lx.push("<a ".repeat(20));
+    const batchMs = performance.now() - b0;
+    expect(batchMs).toBeLessThan(1200); // ~600ms observed max; well under 2s watchdog
+    // Yield between batches so no single host JS invocation accumulates work.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  console.log("autolink linear single scan ms:", Math.round(singleMs));
 });
 
 test("registry validation, setRaw, and reset work through the public API", () => {

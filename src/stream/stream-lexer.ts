@@ -519,12 +519,33 @@ function findActionCall(node: ExprAst): string | undefined {
 const AUTOLINK_URI_INNER_RE = /^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*$/;
 const AUTOLINK_EMAIL_INNER_RE = /^[^@\s<>]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/;
 
-/** True when `<...>` at `start` is a CommonMark URI or email autolink. */
-function isMarkdownAutolinkAt(raw: string, start: number): boolean {
-  const close = raw.indexOf(">", start + 1);
-  if (close < 0 || close - start > 4096) return false;
-  const inner = raw.slice(start + 1, close);
-  return AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner);
+/**
+ * Collect `<` start offsets of CommonMark URI/email autolinks in ONE linear pass.
+ * Tested candidate intervals are disjoint (each `>` consumes `pendingLt`), so
+ * total slice/regex work is O(raw.length) — never O(n^2) lookahead on inputs like
+ * repeated `<a ` without `>`.
+ */
+function collectAutolinkStarts(raw: string): Set<number> {
+  const starts = new Set<number>();
+  const length = raw.length;
+  let pendingLt = -1;
+  for (let i = 0; i < length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code === 60) {
+      pendingLt = i;
+    } else if (code === 62) {
+      if (pendingLt >= 0) {
+        if (i - pendingLt - 1 <= 4096) {
+          const inner = raw.slice(pendingLt + 1, i);
+          if (AUTOLINK_URI_INNER_RE.test(inner) || AUTOLINK_EMAIL_INNER_RE.test(inner)) {
+            starts.add(pendingLt);
+          }
+        }
+        pendingLt = -1;
+      }
+    }
+  }
+  return starts;
 }
 
 /**
@@ -1506,6 +1527,8 @@ export class StreamLexer {
     }> = [];
     let tagCount = 0;
     const length = raw.length;
+    let autolinkStarts: Set<number> | undefined;
+    const reportedNotTagNames = new Set<string>();
     let i = 0;
     let textStart = 0;
     let atLineStart = true;
@@ -1563,29 +1586,38 @@ export class StreamLexer {
           // (`a < b`). Escape `<` so TextView MDX cannot parse it as a custom
           // tag, except valid Markdown URI/email autolinks. Emit a bounded
           // warning diagnostic so raw tag attempts are not silent.
-          if (
-            isLetterCode(raw.charCodeAt(i + 1)) &&
-            !isMarkdownAutolinkAt(raw, i)
-          ) {
-            let nameEnd = i + 1;
-            while (
-              nameEnd < length &&
-              nameEnd - (i + 1) < 64 &&
-              isNamePartCode(raw.charCodeAt(nameEnd))
-            ) {
-              nameEnd += 1;
+          if (isLetterCode(raw.charCodeAt(i + 1))) {
+            // Build autolink set lazily (once per scan, O(n) total) only when a
+            // tag-like not-tag candidate is actually encountered.
+            if (autolinkStarts === undefined) {
+              autolinkStarts = collectAutolinkStarts(raw);
             }
-            const name = raw.slice(i + 1, nameEnd);
-            // Same code/message/detail as an unmatched closing tag with this
-            // name so paired <script>...</script> dedupes to ONE warning per name.
-            collector.add(
-              createDiagnostic(
-                W_TAG_MISMATCH,
-                `Tag "${name}" outside IUI syntax treated as literal text`,
-                { attr: "tag", detail: { name } },
-              ),
-            );
-            out += "\\<";
+            if (!autolinkStarts.has(i)) {
+              let nameEnd = i + 1;
+              while (
+                nameEnd < length &&
+                nameEnd - (i + 1) < 64 &&
+                isNamePartCode(raw.charCodeAt(nameEnd))
+              ) {
+                nameEnd += 1;
+              }
+              const name = raw.slice(i + 1, nameEnd);
+              // One diagnostic per distinct name per scan (collector also
+              // dedupes across scans / with unmatched closing tag of same name).
+              if (!reportedNotTagNames.has(name)) {
+                reportedNotTagNames.add(name);
+                collector.add(
+                  createDiagnostic(
+                    W_TAG_MISMATCH,
+                    `Tag "${name}" outside IUI syntax treated as literal text`,
+                    { attr: "tag", detail: { name } },
+                  ),
+                );
+              }
+              out += "\\<";
+            } else {
+              out += "<";
+            }
           } else {
             out += "<";
           }
