@@ -113,6 +113,8 @@ export interface LogicInvokeOptions {
   mode?: LogicExecutionMode;
   /** State source: an API object or a plain object (default empty object). */
   state?: LogicStateInput;
+  /** Optional shared mutable step counter (used for nested expr/logic calls). */
+  stepCounter?: { steps: number };
   getState?: (key: string) => unknown;
   setState?: (key: string, value: unknown) => boolean | void;
   resetState?: (key: string) => void;
@@ -191,6 +193,7 @@ interface ExecContext {
   readonly signal?: AbortSignal;
   readonly state: StateAdapter;
   readonly stateView: Record<string, unknown>;
+  readonly stepCounter: { steps: number };
   readonly exprFunctions: Record<string, ExprCallable>;
   readonly scopes: ScopeFrame[];
   readonly reporter: LogicReporter;
@@ -733,14 +736,16 @@ function evaluateExpr(ctx: ExecContext, ast: ExprAst): unknown {
     silent: true,
     key: ctx.key,
     attr: ctx.attr,
+    sharedSteps: ctx.stepCounter,
     budget: {
       maxNodes: Math.min(2048, ctx.budget.maxLogicFuncNodes),
       maxDepth: 128,
-      maxSteps: remaining,
+      // Shared counter holds absolute steps; cap at logic maxLogicSteps so outer
+      // AST steps and inner logic steps abort together at one hard ceiling.
+      maxSteps: ctx.budget.maxLogicSteps,
       maxSourceLength: ctx.budget.maxLogicBlockBytes,
     },
   });
-  ctx.steps += result.steps;
   if (ctx.steps > ctx.budget.maxLogicSteps) {
     throw abortBudget(
       ctx,
@@ -1494,6 +1499,7 @@ function runCore(
     if (ctx === undefined) return undefined;
     return readState(ctx, key);
   });
+  const stepCounter = options.stepCounter ?? { steps: 0 };
   const built: ExecContext = {
     functions,
     mode,
@@ -1503,6 +1509,13 @@ function runCore(
     signal: options.signal,
     state,
     stateView,
+    stepCounter,
+    get steps(): number {
+      return stepCounter.steps;
+    },
+    set steps(value: number) {
+      stepCounter.steps = value;
+    },
     exprFunctions: {},
     scopes: [],
     reporter,
@@ -1511,7 +1524,6 @@ function runCore(
     canvasCommands: [],
     canvasSink: options.canvas,
     scopeBase: 0,
-    steps: 0,
     depth: 0,
     canvasOps: 0,
   };
@@ -1735,9 +1747,12 @@ export function createLogicExprCallables(
         options.baseBudget,
         options.budget,
       );
+      const shared = context.sharedSteps;
       const cappedSteps = Math.max(
         1,
-        Math.min(effectiveBudget.maxLogicSteps, remainingOuter),
+        shared !== undefined
+          ? Math.min(effectiveBudget.maxLogicSteps, context.budget.maxSteps)
+          : Math.min(effectiveBudget.maxLogicSteps, remainingOuter),
       );
       const result = invokeLogicSync(
         functions,
@@ -1751,6 +1766,7 @@ export function createLogicExprCallables(
           ...(options.state !== undefined ? { state: options.state } : {}),
           key: context.key ?? options.key,
           attr: context.attr ?? options.attr,
+          ...(shared !== undefined ? { stepCounter: shared } : {}),
           budget: {
             ...(options.budget ?? {}),
             maxLogicSteps: cappedSteps,
@@ -1758,8 +1774,11 @@ export function createLogicExprCallables(
         },
         options.baseBudget,
       );
-      // Charge the outer expression step budget for all inner logic work.
-      context.spendSteps(result.steps);
+      // Charge outer expression budget for inner logic work only when inner
+      // invocation did not already advance the shared counter directly.
+      if (shared === undefined) {
+        context.spendSteps(result.steps);
+      }
       for (const diagnostic of result.diagnostics) {
         context.report(diagnostic.code, diagnostic.message, diagnostic.detail);
       }

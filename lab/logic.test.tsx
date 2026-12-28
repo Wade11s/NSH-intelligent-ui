@@ -950,6 +950,52 @@ test("IntelligentAnswer compiles logic blocks and wires expr/action calls", asyn
   await app.waitFor("text:Clicks: 2");
 });
 
+test("nested IU-Expr and IU-Logic calls share one hard step budget without overshoot", () => {
+  const arr = Array.from({ length: 256 }, (_, i) => i);
+  const joins = Array(19).fill('join(state.arr, ",")').join(", ");
+  for (const order of ["joinFirst", "logicFirst"] as const) {
+    const body = order === "joinFirst" ? `[${joins}, base()]` : `[base(), ${joins}]`;
+    const lr = new LogicRuntime();
+    lr.registerBlock(
+      `function base() { let i = 0; while (i < 3600) { i += 1; } return i; }\nfunction run() { return ${body}; }`,
+    );
+    const r = lr.invokeSync("run", [], {
+      mode: "readonly",
+      state: { arr },
+      budget: { maxLogicSteps: 5000 },
+    });
+    expect(r.ok).toBe(false);
+    expect(hasCode(r.diagnostics, E_LOGIC_BUDGET)).toBe(true);
+    expect(r.steps).toBeLessThanOrEqual(5100);
+  }
+
+  // Budget abort inside nested logic expression rolls back outer pending writes.
+  const lr2 = new LogicRuntime();
+  lr2.registerBlock(
+    'function spin() { let i = 0; while (i < 100000) { i += 1; } return i; }\nfunction bad() { state.x = 1; spin(); return 2; }',
+  );
+  const mem = makeMemoryState({ x: 0 });
+  const rb = lr2.invokeSync("bad", [], {
+    mode: "action",
+    state: mem.api,
+    budget: { maxLogicSteps: 300 },
+  });
+  expect(rb.ok).toBe(false);
+  expect(hasCode(rb.diagnostics, E_LOGIC_BUDGET)).toBe(true);
+  expect(mem.values.get("x")).toBe(0);
+
+  // Pure IU-Expr calling logic functions through ExprCallable context also shares budget.
+  const lr3 = new LogicRuntime();
+  lr3.registerBlock("function longLoop() { let i = 0; while (i < 100000) { i += 1; } return i; }");
+  const pureExpr = evaluateSource(
+    "join(arr, ',') + '|' + longLoop()",
+    { state: { arr: Array.from({ length: 200 }, (_, i) => i) }, data: {}, answer: { done: false }, functions: lr3.createExprFunctions({ state: {} }) },
+    { maxSteps: 500 },
+  );
+  expect(pureExpr.ok).toBe(false);
+  expect(pureExpr.steps).toBeLessThanOrEqual(600);
+});
+
 test("builtin len/upper/lower/num stay inside logic budget without host watchdog escape", () => {
   // 120,000-key plain object (under 1 MiB JSON) previously ran ~1.2s+ per 5,000-step
   // loop in native code and tripped NSH's 2000 ms uncatchable call watchdog.

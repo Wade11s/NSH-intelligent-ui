@@ -67,6 +67,8 @@ export interface ExprCallContext {
   readonly attr?: string;
   readonly budget: ExprBudget;
   readonly stepsUsed: number;
+  /** Shared mutable step counter backing this evaluation's `steps`. */
+  readonly sharedSteps?: { steps: number };
   report(code: DiagnosticCode, message: string, detail?: unknown): void;
   spendSteps(count?: number): void;
 }
@@ -101,6 +103,12 @@ export interface ExprEvalOptions extends ExprBudgetOptions {
   allowFunctions?: readonly string[];
   /** When true, diagnostics are not forwarded to any sink (default false). */
   silent?: boolean;
+  /**
+   * Optional shared step counter for nested evaluation (e.g. IU-Logic calling
+   * IU-Expr while inner logic calls also advance the same counter). Steps read
+   * and write `sharedSteps.steps` directly; omitted creates an isolated counter.
+   */
+  sharedSteps?: { steps: number };
 }
 
 export interface ExprEvalResult {
@@ -201,6 +209,7 @@ interface EvalState {
   scope: Scope;
   budget: ExprBudget;
   reporter: Reporter;
+  stepCounter: { steps: number };
   steps: number;
   depth: number;
   allowFunctions: ReadonlySet<string> | null;
@@ -514,7 +523,16 @@ function stringifyForConcat(
         return undefined;
       }
       spendEvalSteps(state, 1);
-      const item = value[i];
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(i));
+      if (descriptor !== undefined && !("value" in descriptor)) {
+        state.reporter.report(
+          W_EXPR_EVAL,
+          `Accessor property "${String(i)}" cannot be read in an expression`,
+        );
+        seen.delete(value);
+        return undefined;
+      }
+      const item = descriptor !== undefined ? descriptor.value : undefined;
       let rendered: string;
       if (item === null || item === undefined) {
         rendered = "";
@@ -660,6 +678,7 @@ function evaluateCall(node: CallNode, state: EvalState): unknown {
     attr: state.reporter.attr,
     budget: state.budget,
     stepsUsed: state.steps,
+    sharedSteps: state.stepCounter,
     report: (code, message, detail) => state.reporter.report(code, message, detail),
     spendSteps: (count = 1) => {
       const amount = typeof count === "number" && Number.isFinite(count) ? Math.floor(count) : 1;
@@ -825,11 +844,18 @@ export function evaluateExpressionResult(
   const allowList = normalizeAllowFunctions(
     options.allowFunctions ?? scope.allowFunctions,
   );
+  const stepCounter = options.sharedSteps ?? { steps: 0 };
   const state: EvalState = {
     scope,
     budget,
     reporter,
-    steps: 0,
+    stepCounter,
+    get steps(): number {
+      return stepCounter.steps;
+    },
+    set steps(value: number) {
+      stepCounter.steps = value;
+    },
     depth: 0,
     allowFunctions: allowList,
   };
