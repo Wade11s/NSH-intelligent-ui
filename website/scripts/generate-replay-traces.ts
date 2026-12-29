@@ -25,6 +25,7 @@ export interface ReplayTrace {
   traceKey: string;
   prompt: string;
   model: string;
+  reasoning: string;
   frames: ReplayFrame[];
 }
 
@@ -66,10 +67,15 @@ export function extractReplayTraces(repoRoot: string): Record<string, ReplayTrac
     if (!frames.some((f) => f.type === "answer.done")) {
       frames.push({ type: "answer.done", finishReason: "stop" });
     }
+    const reasoning = lines
+      .filter((l) => l.type === "reasoning.delta" && typeof l.text === "string")
+      .map((l) => String(l.text))
+      .join("");
     out[traceKey] = {
       traceKey,
       prompt: typeof header.prompt === "string" ? header.prompt : "",
       model: typeof header.model === "string" ? header.model : "unknown",
+      reasoning,
       frames,
     };
   }
@@ -95,6 +101,7 @@ export interface ReplayTrace {
   traceKey: string;
   prompt: string;
   model: string;
+  reasoning: string;
   frames: ReplayFrame[];
 }
 

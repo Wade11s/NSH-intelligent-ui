@@ -9,7 +9,7 @@ import { PAGE_MAP } from "../shared/catalog";
 import { DemoFrame } from "./chrome";
 import { LOCAL_TOOLS, SHOWCASE_IMAGE_HOSTS } from "./local-tools";
 
-function heroSourceFor(slug: string): string {
+export function heroSourceFor(slug: string): string {
   const entry = PAGE_MAP.get(slug);
   if (!entry) return `<Text>Unknown demo "${slug}"</Text>`;
   const first = entry.examples[0]?.code ?? "";

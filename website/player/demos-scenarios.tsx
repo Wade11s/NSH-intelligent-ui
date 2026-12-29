@@ -10,7 +10,7 @@ import { DemoFrame } from "./chrome";
 import { CUSTOM_HOST_COMPONENTS } from "./custom-components";
 import { LOCAL_TOOLS, SHOWCASE_IMAGE_HOSTS } from "./local-tools";
 
-type ReplayStep =
+export type ReplayStep =
   | { kind: "delta"; text: string }
   | { kind: "patch"; key: string; data: unknown }
   | { kind: "done"; finishReason: string };
