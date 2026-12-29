@@ -12,6 +12,8 @@
     layout: "phone",
     demo: "",
     example: -1,
+    chatView: false,
+    chatOnly: false,
     view: "preview",
     playerReady: false,
     frameLoaded: false,
@@ -52,6 +54,8 @@
       slug: data.slug || "",
       demoId: data.demoId || data.slug || "overview",
       sourceHtml: data.sourceHtml || "",
+      chatDefault: data.chatDefault === true,
+      chatOnly: data.chatOnly === true,
       examples: Array.isArray(data.examples) ? data.examples : [],
     };
   }
@@ -64,6 +68,7 @@
       palette: state.palette,
     });
     if (example >= 0) params.set("example", String(example));
+    if (state.chatView) params.set("chat", "1");
     return "/player/?" + params.toString();
   }
 
@@ -128,6 +133,20 @@
     if (toPlayer !== false) postToPlayer({ palette: state.palette });
   }
 
+  function updateChatToggleUi() {
+    var seg = document.getElementById("chat-view-seg");
+    var btn = seg ? seg.querySelector("[data-chat-toggle]") : null;
+    if (seg) seg.hidden = state.chatOnly;
+    if (btn) {
+      btn.classList.toggle("active", state.chatView);
+      btn.setAttribute("aria-pressed", state.chatView ? "true" : "false");
+    }
+    var contentSelects = document.querySelectorAll("select[data-content-select]");
+    for (var i = 0; i < contentSelects.length; i++) {
+      contentSelects[i].hidden = state.chatOnly;
+    }
+  }
+
   function setView(view) {
     state.view = view === "source" ? "source" : "preview";
     setSegActive("data-view-choice", state.view);
@@ -150,7 +169,7 @@
     let selects = document.querySelectorAll("select[data-content-select]");
     for (let i = 0; i < selects.length; i++) selects[i].value = String(state.example);
     syncOpenAlone();
-    if (toPlayer !== false) postToPlayer({ demo: state.demo, example: state.example });
+    if (toPlayer !== false) postToPlayer({ demo: state.demo, example: state.example, chat: state.chatView });
   }
 
   function rebuildContentOptions() {
@@ -186,6 +205,7 @@
       let section = navLinks[j].getAttribute("data-top-nav");
       let on = section === "components" && location.pathname.indexOf("/components/") === 0;
       if (section === "themes") on = location.pathname.indexOf("/themes") === 0;
+      if (section === "chat") on = location.pathname.indexOf("/chat") === 0;
       if (section === "showcase") on = location.pathname === "/components/weather-compare/";
       if (section === "docs") on = location.pathname.indexOf("/docs") === 0;
       navLinks[j].classList.toggle("active", on);
@@ -232,10 +252,13 @@
         let data = pageData();
         state.demo = data.demoId;
         state.example = -1;
+        state.chatOnly = data.chatOnly === true;
+        state.chatView = data.chatDefault === true || state.chatOnly;
         state.sourceHtml = data.sourceHtml;
         state.examples = data.examples;
         updateActiveNav(data.slug);
         rebuildContentOptions();
+        updateChatToggleUi();
         let codeEl = document.getElementById("player-source-code");
         if (codeEl) codeEl.innerHTML = state.sourceHtml;
         let frame = playerFrame();
@@ -244,7 +267,7 @@
         applyPalette(state.palette, false);
         applyTheme(state.theme, false);
         if (state.playerReady) {
-          postToPlayer({ demo: state.demo, example: -1 });
+          postToPlayer({ demo: state.demo, example: -1, chat: state.chatView });
         } else {
           reloadIframeSrc();
         }
@@ -399,6 +422,26 @@
       return;
     }
 
+    if (target.closest("[data-chat-toggle]")) {
+      state.chatView = !state.chatView;
+      updateChatToggleUi();
+      syncOpenAlone();
+      postToPlayer({ demo: state.demo, example: state.example, chat: state.chatView });
+      return;
+    }
+
+    let sendChatPromptBtn = target.closest("[data-send-chat-prompt]");
+    if (sendChatPromptBtn) {
+      let promptText = sendChatPromptBtn.getAttribute("data-send-chat-prompt") || "";
+      if (promptText) postToPlayer({ chatPrompt: promptText });
+      let chatPanel = document.getElementById("player-panel");
+      if (chatPanel) {
+        let reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        chatPanel.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      }
+      return;
+    }
+
     let runExample = target.closest("[data-run-example]");
     if (runExample) {
       let idx = Number(runExample.getAttribute("data-run-example"));
@@ -504,7 +547,7 @@
       frame.dataset.theme = state.theme;
       postToPlayer({ theme: state.theme });
       postToPlayer({ palette: state.palette });
-      postToPlayer({ demo: state.demo, example: state.example });
+      postToPlayer({ demo: state.demo, example: state.example, chat: state.chatView });
     }
   });
 
@@ -516,6 +559,8 @@
   function init() {
     let data = pageData();
     state.demo = data.demoId;
+    state.chatOnly = data.chatOnly === true;
+    state.chatView = data.chatDefault === true || state.chatOnly;
     state.sourceHtml = data.sourceHtml;
     state.examples = data.examples;
     state.palette = readStored("iui-site-palette", state.palette);
@@ -527,6 +572,7 @@
     setSegActive("data-layout", state.layout);
     setView("preview");
     rebuildContentOptions();
+    updateChatToggleUi();
     updateActiveNav(data.slug);
 
     let frame = playerFrame();
@@ -538,7 +584,7 @@
         window.setTimeout(function () {
           postToPlayer({ theme: state.theme });
           postToPlayer({ palette: state.palette });
-          postToPlayer({ demo: state.demo, example: state.example });
+          postToPlayer({ demo: state.demo, example: state.example, chat: state.chatView });
         }, 120);
       });
     }

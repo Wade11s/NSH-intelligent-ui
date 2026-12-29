@@ -27,6 +27,7 @@ import {
   PAGE_MAP,
   PAGES,
   type PageDef,
+  SCENARIO_SHORT_PROMPTS,
   SITE_NAME,
   SITE_VERSION,
 } from "../shared/catalog";
@@ -220,7 +221,8 @@ function sidebarHtml(activeSlug: string): string {
       .join("");
     return `<div class="sidebar-group"><div class="sidebar-group-label">${escapeHtml(g.label)}</div>${links}</div>`;
   }).join("");
-  return `<aside class="sidebar"><nav class="sidebar-sticky" aria-label="Component navigation">${groups}</nav></aside>`;
+  const pinned = `<div class="sidebar-group"><div class="sidebar-group-label">PLAYGROUND</div><a class="sidebar-link${activeSlug === "chat" ? " active" : ""}" href="/chat/" data-spa="true" data-page-slug="chat">Chat Playground</a><a class="sidebar-link${activeSlug === "overview" ? " active" : ""}" href="/" data-spa="true" data-page-slug="overview">Overview</a></div>`;
+  return `<aside class="sidebar"><nav class="sidebar-sticky" aria-label="Component navigation">${pinned}${groups}</nav></aside>`;
 }
 
 function mobileSelectHtml(activeHref: string): string {
@@ -233,7 +235,7 @@ function mobileSelectHtml(activeHref: string): string {
       .join("");
     return `<optgroup label="${escapeHtml(g.label)}">${opts}</optgroup>`;
   }).join("");
-  return `<select class="mobile-page-select" aria-label="Choose component"><option value="/" ${activeHref === "/" ? "selected" : ""}>Overview</option><option value="/themes/" ${activeHref === "/themes/" ? "selected" : ""}>Themes</option>${groups}<optgroup label="DOCS"><option value="/docs/" ${activeHref === "/docs/" ? "selected" : ""}>Documentation</option></optgroup></select>`;
+  return `<select class="mobile-page-select" aria-label="Choose component"><option value="/chat/" ${activeHref === "/chat/" ? "selected" : ""}>Chat Playground</option><option value="/" ${activeHref === "/" ? "selected" : ""}>Overview</option><option value="/themes/" ${activeHref === "/themes/" ? "selected" : ""}>Themes</option>${groups}<optgroup label="DOCS"><option value="/docs/" ${activeHref === "/docs/" ? "selected" : ""}>Documentation</option></optgroup></select>`;
 }
 
 function headerHtml(): string {
@@ -245,6 +247,7 @@ function headerHtml(): string {
   </a>
   <nav class="top-nav" aria-label="Site navigation">
     <a href="/components/" data-top-nav="components">Components</a>
+    <a href="/chat/" data-top-nav="chat">Chat</a>
     <a href="/themes/" data-top-nav="themes">Themes</a>
     <a class="nav-hide-mobile" href="/components/weather-compare/" data-top-nav="showcase">Showcase</a>
     <a class="nav-hide-mobile" href="/docs/" data-top-nav="docs">Docs</a>
@@ -266,7 +269,13 @@ function headerHtml(): string {
 // Top theme icon button uses data-theme-choice? Make dedicated toggle handled via wrapper:
 // Replace data-theme-choice on icon with data-action attribute handled below in shell.js.
 
-function playerPanelHtml(page: PageDef, sourceHtml: string): string {
+function playerPanelHtml(
+  page: PageDef,
+  sourceHtml: string,
+  chatOpts?: { chatDefault?: boolean; chatOnly?: boolean },
+): string {
+  const chatDefault = chatOpts?.chatDefault === true && chatOpts?.chatOnly !== true;
+  const chatOnly = chatOpts?.chatOnly === true;
   const options = [
     `<option value="-1">Main demo</option>`,
     ...page.examples.map((ex, i) => {
@@ -277,7 +286,7 @@ function playerPanelHtml(page: PageDef, sourceHtml: string): string {
   const paletteOptions = PALETTES.map(
     (p) => `<option value="${p.id}">${escapeHtml(p.label)}</option>`,
   ).join("");
-  const initialSrc = `/player/?demo=${encodeURIComponent(page.demoId)}&idiom=phone&theme=light&palette=${PALETTES[0].id}`;
+  const initialSrc = `/player/?demo=${encodeURIComponent(page.demoId)}&idiom=phone&theme=light&palette=${PALETTES[0].id}${chatDefault || chatOnly ? "&chat=1" : ""}`;
   return `<div id="player-panel" class="player-panel">
   <div class="player-toolbar">
     <div class="seg" role="tablist" aria-label="View">
@@ -292,8 +301,9 @@ function playerPanelHtml(page: PageDef, sourceHtml: string): string {
       <button type="button" class="active" aria-selected="true" data-theme-choice="light">Light</button>
       <button type="button" aria-selected="false" data-theme-choice="dark">Dark</button>
     </div>
+    <div class="seg" id="chat-view-seg"${chatOnly ? " hidden" : ""}><button type="button" class="${chatDefault ? "active" : ""}" data-chat-toggle aria-pressed="${chatDefault ? "true" : "false"}" title="Show this demo inside a chat conversation">Chat view</button></div>
     <select class="toolbar-select" data-player-palette aria-label="Palette">${paletteOptions}</select>
-    <select class="toolbar-select" data-content-select aria-label="Demo or example">${options}</select>
+    <select class="toolbar-select" data-content-select aria-label="Demo or example"${chatOnly ? " hidden" : ""}>${options}</select>
     <a id="open-alone-link" class="open-alone" href="${initialSrc}" target="_blank" rel="noopener noreferrer">Open alone <span aria-hidden="true">↗</span></a>
   </div>
   <div class="player-box">
@@ -440,6 +450,7 @@ function shellDocument(opts: {
   bodyHtml: string;
   playerPage?: PageDef;
   sourceHtml?: string;
+  chatDefault?: boolean;
   pageData: Record<string, unknown>;
 }): string {
   const searchIndex = [
@@ -462,7 +473,10 @@ function shellDocument(opts: {
   };
 
   const playerMarkup = withPlayer && opts.playerPage
-    ? playerPanelHtml(opts.playerPage, sourceHtml)
+    ? playerPanelHtml(opts.playerPage, sourceHtml, {
+        chatDefault: opts.chatDefault ?? opts.playerPage.group === "scenarios",
+        chatOnly: opts.pageData.chatOnly === true,
+      })
     : "";
 
   return `<!doctype html>
@@ -517,9 +531,12 @@ function renderComponentPage(page: PageDef): string {
     bodyHtml: body,
     playerPage: page,
     sourceHtml,
+    chatDefault: page.group === "scenarios",
     pageData: {
       slug: page.slug,
       demoId: page.demoId,
+      chatDefault: page.group === "scenarios",
+      chatOnly: false,
       examples: page.examples.map((e) => ({ title: e.title, html: highlightCode(e.code) })),
     },
   });
@@ -658,9 +675,80 @@ function renderDocsPage(): string {
   });
 }
 
+
+function renderChatPage(): string {
+  const chatPage: PageDef = {
+    slug: "chat",
+    demoId: "chat",
+    group: "chat",
+    kindLabel: "Chat host",
+    title: "Chat Playground",
+    description:
+      "A multi-turn chat interface powered by nsh-intelligent-ui: user bubbles, assistant AnswerStore rows, separate reasoning streams, Stop/Retry and live interactive widgets that keep their state across turns.",
+    notes: [],
+    usageCode: "",
+    composition: "",
+    examples: [],
+    related: ["intelligent-answer", "streaming", "sources"],
+    installCode: "nsh run lab",
+  };
+  const sourceHtml = highlightCode(`// Assistant row pattern (same as lab/app/message-row.tsx)
+<IntelligentAnswer
+  source={store.text}
+  streaming={store.streaming()}
+  store={store}
+  tools={tools}
+  onEvent={onEvent}
+/>
+
+// Stream frames in from SSE, direct model or trace:
+store.ingest({ type: "answer.delta", text });
+store.ingest({ type: "reasoning.delta", text: reasoningText });
+store.ingest({ type: "answer.patch", key, data });`);
+  const scenarioCards = PAGES.filter((p) => p.group === "scenarios")
+    .map((p) => {
+      const trace = REPLAY_TRACES[p.slug];
+      const prompt = SCENARIO_SHORT_PROMPTS[p.slug] ?? p.description;
+      return `<div class="related-card" style="cursor:default"><div class="rc-title"><span>${escapeHtml(p.title)}</span></div><div class="rc-desc" style="margin-bottom:8px">"${escapeHtml(prompt)}"</div><div style="font-size:11px;color:var(--muted-fg);margin-bottom:8px">Model: ${escapeHtml(trace?.model ?? "unknown")}</div><button type="button" class="run-in-player" data-send-chat-prompt="${escapeHtml(prompt)}">Send prompt to chat ↑</button></div>`;
+    })
+    .join("");
+  const body = `<section class="feature-grid">
+    <div class="feature-card"><h3>Chat-native layout</h3><p>Right-aligned user bubbles and card assistant rows using the exact layout and tokens of <code>lab/app/message-row.tsx</code>. Conversation auto-scrolls via NSH <code>List</code>.</p></div>
+    <div class="feature-card"><h3>Reasoning stays separate</h3><p>Recorded <code>reasoning.delta</code> text is streamed into <code>store.reasoning()</code> and shown only inside a collapsible Reasoning panel — never mixed into the answer.</p></div>
+    <div class="feature-card"><h3>Stop &amp; Retry per turn</h3><p>Press <b>Stop</b> mid-stream to abort with partial output preserved, or <b>Retry</b> to rebuild just that turn with a fresh <code>AnswerStore</code>. Press <b>New chat</b> to clear.</p></div>
+    <div class="feature-card"><h3>Widgets keep their state</h3><p>Move a slider or press a button in an earlier turn, then send another prompt — earlier answers stay mounted and interactive. Click toolbar <b>Canvas</b>/<b>Chat view</b> on other pages to compare.</p></div>
+  </section>
+  <section class="doc-section"><h2>Send a scenario prompt into the chat ↑</h2><p class="page-desc" style="margin-bottom:14px">Each button posts a prompt into the live chat above without reloading the player. You can also type freely in the chat composer (keywords like <code>weather</code>, <code>quiz</code>, <code>image</code>, <code>diff</code>, <code>chart</code> route to recorded traces; other text uses an offline template planner).</p><div class="related-grid">${scenarioCards}</div></section>
+  <section class="doc-section"><h2>Embed in your own chat host</h2><p class="page-desc" style="margin-bottom:12px">This preview runs offline on recorded model traces and deterministic local tools. To chat with a real model through the gateway, run <code>bun server/gateway.ts</code> and <code>nsh run lab</code>.</p>${codeBlockHtml(`// AnswerStore holds one answer's text, reasoning, state cells, data slots and lifecycle:
+const store = new AnswerStore();
+store.ingest({ type: "answer.meta", protocol: "iui/1" });
+store.ingest({ type: "reasoning.delta", text: reasoningChunk }); // never enters answer text
+store.ingest({ type: "answer.delta", text: iuiChunk });
+store.ingest({ type: "answer.patch", key: nodeKey, data: toolPayload });
+
+// Inside each assistant message row:
+<IntelligentAnswer source={store.text} streaming={store.streaming()} store={store} tools={tools} />
+
+// Interrupt cleanly (partial answer stays mounted, status = Aborted):
+store.finish("abort");`, "chat-host-integration")}</section>`;
+  return shellDocument({
+    title: `Chat Playground — ${SITE_NAME}`,
+    description: chatPage.description,
+    canonicalPath: "/chat/",
+    activeSlug: "chat",
+    pageHeaderHtml: `<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/components/" data-spa="true">Components</a><span>›</span><a href="/chat/" data-spa="true">Chat</a><span>›</span><span class="current">Playground</span></nav><header><div class="title-row"><h1 class="page-title">Chat Playground</h1><span class="badge">Chat host</span><span class="badge">iui/1</span><span class="badge">Multi-turn</span><a class="badge" href="${GITHUB_URL}/blob/main/lab/app/chat-screen.tsx" target="_blank" rel="noopener noreferrer">lab source ↗</a></div><p class="page-desc">${escapeHtml(chatPage.description)}</p>${commandBlockHtml(chatPage.installCode!)}</header>`,
+    bodyHtml: body,
+    playerPage: chatPage,
+    sourceHtml,
+    chatDefault: true,
+    pageData: { slug: "chat", demoId: "chat", chatDefault: true, chatOnly: true, examples: [] },
+  });
+}
+
 export function renderStaticPages(): Record<string, string> {
   const out: Record<string, string> = {
     "index.html": renderOverviewPage(),
+    "chat/index.html": renderChatPage(),
     "components/index.html": renderComponentsIndexPage(),
     "themes/index.html": renderThemesPage(),
     "docs/index.html": renderDocsPage(),

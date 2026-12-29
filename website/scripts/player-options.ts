@@ -3,7 +3,8 @@
  * page supports:
  *   ?demo=<id>&example=<n>&idiom=phone|desktop&theme=light|dark&palette=<id>
  * plus live `postMessage` from the outer docs page (same origin):
- *   { demo, example? } -> player.hostEvent("iui-nav", ...)
+ *   { demo, example?, chat? } -> player.hostEvent("iui-nav", ...)
+ *   { chatPrompt }     -> player.hostEvent("iui-chat-send", ...)
  *   { theme }          -> player.setDark + chrome paint + hostEvent("iui-theme")
  *   { palette }        -> chrome paint + hostEvent("iui-palette")
  *
@@ -50,7 +51,8 @@ export function applyPlayerOptions(outDir: string): void {
       const rawExample = params.get("example");
       const parsedExample = rawExample === null ? -1 : Number(rawExample);
       const example = Number.isFinite(parsedExample) ? Math.floor(parsedExample) : -1;
-      const initial = { demo, example, idiom, theme, palette };
+      const chat = params.get("chat") === "1";
+      const initial = { demo, example, idiom, theme, palette, chat };
       window.nshShowcase = initial;
 
       // Native NSH served-params element: read by nsh-start into host.params.
@@ -115,13 +117,18 @@ export function applyPlayerOptions(outDir: string): void {
     if (event.origin !== location.origin) return;
     const data = event.data;
     if (!data || typeof data !== "object") return;
-    if (typeof data.demo === "string" || typeof data.example === "number") {
+    if (typeof data.demo === "string" || typeof data.example === "number" || typeof data.chat === "boolean") {
       const currentDemo = window.nshShowcase ? window.nshShowcase.demo : "";
       const nextDemo = typeof data.demo === "string" ? data.demo : currentDemo;
       if (window.nshShowcase) window.nshShowcase.demo = nextDemo;
       const nextExample = typeof data.example === "number" ? data.example : -1;
       if (window.nshShowcase) window.nshShowcase.example = nextExample;
-      player.hostEvent("iui-nav", { demo: nextDemo, example: nextExample });
+      const nextChat = typeof data.chat === "boolean" ? data.chat : !!(window.nshShowcase && window.nshShowcase.chat);
+      if (window.nshShowcase) window.nshShowcase.chat = nextChat;
+      player.hostEvent("iui-nav", { demo: nextDemo, example: nextExample, chat: nextChat });
+    }
+    if (typeof data.chatPrompt === "string" && data.chatPrompt.length > 0 && data.chatPrompt.length < 4000) {
+      player.hostEvent("iui-chat-send", data.chatPrompt);
     }
     if (data.theme === "dark" || data.theme === "light") {
       if (window.nshShowcase) window.nshShowcase.theme = data.theme;

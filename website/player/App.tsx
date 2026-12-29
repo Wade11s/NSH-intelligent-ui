@@ -1,19 +1,25 @@
 /**
- * Showcase player host — one NSH Web bundle hosting every demo.
+ * Showcase player host — one NSH Web bundle hosting every demo, including the
+ * chat playground (`demo=chat`) and in-chat mode (`chat=1`) for any page.
  *
  * Initial options come from `<script id="nsh-params">` (written by the site
  * build's player-options post-pass from `?demo`, `?idiom`, `?theme`, `?palette`)
  * with `hostEvent` fallbacks. While running, the parent docs page switches demo,
- * example snippet, appearance and palette via `postMessage` -> `player.hostEvent`
- * without reloading this iframe. Palette/appearance changes do NOT remount the
- * active demo so user state and streams survive.
+ * example snippet, chat mode, appearance and palette via `postMessage` ->
+ * `player.hostEvent` without reloading this iframe.
  */
 
-import { host, setColorScheme, setTheme, signal, Scroll, Text, View, type Component } from "nsh";
-import { PAGE_MAP } from "../shared/catalog";
+import { host, setColorScheme, setTheme, signal, mount, Scroll, Text, View, type Component } from "nsh";
+import {
+  PAGE_MAP,
+  SCENARIO_SHORT_PROMPTS,
+  SCENARIO_TRACE_BY_DEMO,
+} from "../shared/catalog";
 import { paletteById } from "../shared/palettes";
 import { ChromeBadge } from "./chrome";
 import { ALL_DEMO_IDS, demoCatalog } from "./catalog";
+import { ChatHost, type ChatSeed } from "./chat-host";
+import { heroSourceFor } from "./demos-builtins";
 import { makeExampleSnippetDemo } from "./demos-scenarios";
 
 function applyPalette(id: unknown): void {
@@ -34,6 +40,32 @@ function applyTheme(value: unknown): void {
   }
 }
 
+function ChatPlaygroundScreen(): ReturnType<Component> {
+  return (
+    <ChatHost
+      initialSeeds={[
+        {
+          userText: SCENARIO_SHORT_PROMPTS["weather-compare"],
+          seed: { traceKey: "weather-compare" },
+        },
+      ]}
+      subtitle="Multi-turn playground · recorded traces + offline planner"
+      listenForExternalPrompts
+    />
+  );
+}
+
+function PageChatScreen(props: { userText: string; seed: ChatSeed }): ReturnType<Component> {
+  const seeds = [{ userText: props.userText, seed: props.seed }];
+  return (
+    <ChatHost
+      initialSeeds={seeds}
+      subtitle="In-chat view · earlier turns stay interactive"
+      listenForExternalPrompts
+    />
+  );
+}
+
 function App() {
   const params = (host.params ?? {}) as Record<string, unknown>;
   const initialDemo = typeof params.demo === "string" ? params.demo : "";
@@ -41,22 +73,26 @@ function App() {
     typeof params.example === "number" && Number.isFinite(params.example)
       ? Math.floor(params.example)
       : -1;
+  const initialChat = params.chat === true;
 
   applyPalette(params.palette);
   applyTheme(params.theme);
 
   const currentDemo = signal(initialDemo);
   const currentExample = signal(initialExample);
+  const currentChat = signal(initialChat);
   const version = signal(0);
 
-  host.on<{ demo?: unknown; example?: unknown }>("iui-nav", (data) => {
+  host.on<{ demo?: unknown; example?: unknown; chat?: unknown }>("iui-nav", (data) => {
     const nextDemo = typeof data?.demo === "string" ? data.demo : currentDemo();
     const nextExample =
       typeof data?.example === "number" && Number.isFinite(data.example)
         ? Math.floor(data.example)
         : -1;
+    const nextChat = typeof data?.chat === "boolean" ? data.chat : currentChat();
     currentDemo.set(nextDemo);
     currentExample.set(nextExample);
+    currentChat.set(nextChat);
     version.set(version() + 1);
   });
 
@@ -71,6 +107,28 @@ function App() {
   const screenFor = (): Component => {
     const id = currentDemo();
     const exIndex = currentExample();
+
+    if (id === "chat") return ChatPlaygroundScreen;
+
+    if (currentChat()) {
+      const traceKey = SCENARIO_TRACE_BY_DEMO[id];
+      let userText = `Show me a live ${PAGE_MAP.get(id)?.title ?? id} answer`;
+      let seed: ChatSeed;
+      if (traceKey !== undefined) {
+        userText = SCENARIO_SHORT_PROMPTS[traceKey] ?? userText;
+        seed = { traceKey };
+      } else {
+        const example = exIndex >= 0 ? PAGE_MAP.get(id)?.examples[exIndex] : undefined;
+        if (example) {
+          userText = `Show me this example: ${example.title}`;
+          seed = { customSource: example.code };
+        } else {
+          seed = { customSource: heroSourceFor(id) };
+        }
+      }
+      return () => <PageChatScreen userText={userText} seed={seed} />;
+    }
+
     if (exIndex >= 0) {
       const entry = PAGE_MAP.get(id);
       const example = entry?.examples[exIndex];
@@ -81,7 +139,7 @@ function App() {
     return IndexScreen;
   };
 
-  const items = () => [{ key: `${version()}:${currentDemo()}:${currentExample()}` }];
+  const items = () => [{ key: `${version()}:${currentDemo()}:${currentExample()}:${currentChat()}` }];
 
   return (
     <View class="flex-1 bg-background">
@@ -115,8 +173,4 @@ function IndexScreen(): ReturnType<Component> {
 }
 
 export { App };
-
-// Mount through NSH's root entry. Kept in a separate statement so `runDemo`-style
-// callers could import `App` if embedded without mounting twice.
-import { mount } from "nsh";
 mount(App);

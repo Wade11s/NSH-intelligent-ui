@@ -7,6 +7,25 @@ A shadcn-nsh-style component documentation and live player website for
 Everything here uses **pure TSX** in the NSH player and **Bun built-ins only** in
 site tooling. There are **no npm dependencies** and no `eval` / dynamic code.
 
+Because `nsh-intelligent-ui` is a conversational protocol, components are shown
+both standalone **and inside a chat interface**:
+
+- **`/chat/` Chat Playground** (top nav `Chat` or pinned sidebar link): full
+  multi-turn chat UI rendered natively by NSH inside the player — user bubbles,
+  assistant cards backed by per-turn `AnswerStore`, collapsible Reasoning panel
+  fed by real `reasoning.delta` frames (separate from answer text), **Stop**
+  (`store.finish("abort")`) and **Retry** (fresh store per turn), `New chat`,
+  quick prompt chips and a working composer. Earlier turns keep their widget
+  state while later turns stream. Prompt cards on `/chat/` send prompts into
+  the running chat via `postMessage`. Trace replays cover the 8 recorded model
+  scenarios; other typed prompts use a deterministic offline planner
+  (`website/shared/chat-planner.ts`, sanitized and tested with `checkAnswer`).
+  For live model calls use `nsh run lab` with `bun server/gateway.ts`.
+- **`Chat view` toggle** in every component/scenario `PlayerPanel` toolbar:
+  switches any page demo or selected Example snippet into the same chat
+  interface without reloading the iframe. Real scenario pages default to
+  chat presentation (`?chat=1`).
+
 ## Quick start
 
 ```sh
@@ -53,7 +72,7 @@ Outer docs page → `/player/` iframe (`window.postMessage`):
 
 Player → outer page: `{ player: "ready" }` once `runModule` completes.
 
-Initial URL parameters on `/player/`: `demo`, `example`, `idiom` (`phone`/`desktop`), `theme` (`light`/`dark`), `palette`.
+Initial URL parameters on `/player/`: `demo`, `example`, `idiom` (`phone`/`desktop`), `theme` (`light`/`dark`), `palette`, `chat=1`.
 
 ## Security and capabilities
 
@@ -64,7 +83,7 @@ Initial URL parameters on `/player/`: `demo`, `example`, `idiom` (`phone`/`deskt
 ## Motion inventory (`website/`)
 
 - Outer docs shell: button/hover opacity and border-color transitions (≤150ms) and API summary chevron rotation; all disabled or non-essential under `@media (prefers-reduced-motion: reduce)` (player iframe width transition disabled; `Run in live player` scrolling uses `behavior: "auto"` when reduced motion is requested).
-- Inside NSH player: `ChromeButton` uses `transition-all duration-150 ease-out active:scale-[0.97]` with `motion-reduce:transition-none motion-reduce:active:scale-100`, matching `lab/app/ui.tsx`. Palette/appearance changes do not replay motion.
+- Inside NSH player: `ChromeButton` uses `transition-all duration-150 ease-out active:scale-[0.97]` with `motion-reduce:transition-none motion-reduce:active:scale-100`, matching `lab/app/ui.tsx`. Palette/appearance changes do not replay motion. Chat turns update text incrementally in place and follow streaming with `List initialScrollAtEnd` + `maintainVisibleContentPosition={{ autoscrollToBottomThreshold: 80 }}`; per-turn timers are cancelled on Stop, New chat or page unmount.
 
 ## Deployment
 

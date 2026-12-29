@@ -14,6 +14,7 @@ import { PAGES, PAGE_MAP, SCENARIO_TRACE_BY_DEMO, GROUPS, apiTableForSpec } from
 import { PALETTES } from "./shared/palettes";
 import { REPLAY_TRACES } from "./shared/replay-traces";
 import { stockQuoteSpec } from "./shared/stock-spec";
+import { planLocalReply } from "./shared/chat-planner";
 import {
   escapeHtml,
   highlightCode,
@@ -97,6 +98,32 @@ describe("examples and API validation with checkAnswer", () => {
   });
 });
 
+describe("offline chat planner", () => {
+  test("routes known intents to recorded traces and validates custom IUI output", () => {
+    expect(planLocalReply("How is the weather in Seattle?").traceKey).toBe("weather-compare");
+    expect(planLocalReply("Find an image of Paris").traceKey).toBe("image-search");
+    expect(planLocalReply("create a quiz form").traceKey).toBe("quiz-form");
+
+    const specs = [...builtinSpecs(), stockQuoteSpec];
+    const customInputs = [
+      "panel settings with a slider and switch",
+      "build me a dashboard about solar panels",
+      '<script>alert("x")</script> {state.secret} `inline` <Marquee>bad</Marquee>',
+      "",
+    ];
+    for (const input of customInputs) {
+      const reply = planLocalReply(input);
+      expect(reply.traceKey).toBeUndefined();
+      expect(reply.customSource).toBeTruthy();
+      const code = reply.customSource!;
+      expect(code).not.toContain("<script");
+      expect(code).not.toContain("<Marquee");
+      const check = checkAnswer(code, { specs });
+      expect(check.diagnostics.map((d) => `${d.code}:${d.message}`)).toEqual([]);
+    }
+  });
+});
+
 describe("palettes and trace data", () => {
   test("every palette supplies all 23 color tokens + radius in light and dark", () => {
     for (const p of PALETTES) {
@@ -118,8 +145,29 @@ describe("palettes and trace data", () => {
 describe("static HTML rendering and escaping", () => {
   const pages = renderStaticPages();
 
-  test("emits 36 standalone pages (32 component/scenario pages + 4 top pages)", () => {
-    expect(Object.keys(pages).length).toBe(36);
+  test("emits 37 standalone pages (32 component/scenario pages + 5 top pages including chat)", () => {
+    expect(Object.keys(pages).length).toBe(37);
+  });
+
+  test("chat playground page and scenario chat defaults are wired", () => {
+    const chatHtml = pages["chat/index.html"];
+    expect(chatHtml).toBeTruthy();
+    expect(chatHtml).toContain("Chat Playground");
+    expect(chatHtml).toContain('id="chat-view-seg" hidden');
+    expect(chatHtml).toContain("data-send-chat-prompt=");
+    expect(chatHtml).toContain("&chat=1");
+    expect(chatHtml).toContain('"chatOnly":true');
+
+    for (const p of PAGES) {
+      const html = pages[`components/${p.slug}/index.html`];
+      expect(html).toContain("data-chat-toggle");
+      if (p.group === "scenarios") {
+        expect(html).toContain('"chatDefault":true');
+        expect(html).toContain("&chat=1");
+      } else {
+        expect(html).not.toContain("&chat=1");
+      }
+    }
   });
 
   test("component pages include the shadcn-nsh display logic landmarks", () => {
@@ -142,6 +190,21 @@ describe("static HTML rendering and escaping", () => {
       expect(html).toContain('type="application/json" id="iui-page-data"');
       expect(html).toContain('type="application/json" id="search-index"');
     }
+  });
+
+  test("shell.js delegates every toolbar and chat prompt control", () => {
+    const shellJs = fs.readFileSync(path.join(ROOT, "website/src/shell.js"), "utf8");
+    for (const marker of [
+      'closest("[data-chat-toggle]")',
+      'closest("[data-send-chat-prompt]")',
+      'closest("[data-run-example]")',
+      'matches("select[data-player-palette]")',
+    ]) {
+      expect(shellJs).toContain(marker);
+    }
+    // updateChatToggleUi runs in init() and after SPA navigation.
+    const calls = shellJs.split("updateChatToggleUi();").length - 1;
+    expect(calls).toBeGreaterThanOrEqual(3);
   });
 
   test("code and JSON script payloads escape tags against HTML breakout", () => {
