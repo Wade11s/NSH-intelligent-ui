@@ -76,6 +76,7 @@ checklist in `docs/qa/checklist.md`.
 - [skills/nsh-intelligent-ui/SKILL.md](skills/nsh-intelligent-ui/SKILL.md) — agent skill for building NSH hosts with `nsh-intelligent-ui` (default built-ins, host components/tools, prompt builder, `checkAnswer`, gateway, MCP)
 - [server/mcp.ts](server/mcp.ts) — zero-dependency stdio MCP server (`get_protocol_spec`, `check_answer`, `render_preview`); configuration and usage in [docs/ecosystem.md](docs/ecosystem.md)
 - [examples/host-demo/](examples/host-demo/) — self-contained NSH host app with a custom theme, host domain component (`StockQuote`), local host tool, logic block, Canvas, and tests
+- [website/](website/) — shadcn-nsh-style component documentation and live NSH Web player showcase (`bun website/scripts/build.ts && bun website/serve.ts` → `http://127.0.0.1:4321/`)
 - [docs/ecosystem.md](docs/ecosystem.md) — skill install, MCP client config, example walkthrough, validator CLI (`bun server/check.ts`) and protocol links
 - [docs/THEMES.md](docs/THEMES.md) — theme ecosystem adapter: token contract, `nsh-intelligent-ui/theme` API, shadcn-nsh/longbridge/custom theme integration and component overrides
 

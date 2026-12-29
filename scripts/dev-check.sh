@@ -26,3 +26,9 @@ echo "==> nsh test (examples/host-demo)"
 
 echo "==> bun test (server)"
 bun test server
+
+echo "==> nsh check (website/player)"
+(cd website/player && nsh check --format json .)
+
+echo "==> bun test (website)"
+bun test website
