@@ -1,0 +1,84 @@
+{
+  "name": "NSH Intelligent UI Player",
+  "id": "io.github.wade11s.iui-showcase-player",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-intelligent-ui": {
+      "path": "../.."
+    }
+  },
+  "theme": {
+    "cssVars": {
+      "theme": {
+        "radius": "0.75rem"
+      },
+      "light": {
+        "background": "#fafbf8",
+        "foreground": "#232720",
+        "card": "#ffffff",
+        "card-foreground": "#232720",
+        "popover": "#ffffff",
+        "popover-foreground": "#232720",
+        "primary": "#2f7d32",
+        "primary-foreground": "#f7fbf4",
+        "secondary": "#eff2ec",
+        "secondary-foreground": "#2a302b",
+        "muted": "#f0f2ee",
+        "muted-foreground": "#626860",
+        "accent": "#e4f2df",
+        "accent-foreground": "#244021",
+        "destructive": "#dc2626",
+        "border": "#e3e7df",
+        "input": "#dfe4dc",
+        "ring": "#358539",
+        "chart-1": "#2f8a3d",
+        "chart-2": "#248b80",
+        "chart-3": "#c49322",
+        "chart-4": "#d4652f",
+        "chart-5": "#7a52b3"
+      },
+      "dark": {
+        "background": "#141816",
+        "foreground": "#e9efe6",
+        "card": "#1d231f",
+        "card-foreground": "#e9efe6",
+        "popover": "#222823",
+        "popover-foreground": "#e9efe6",
+        "primary": "#a3d94c",
+        "primary-foreground": "#16240b",
+        "secondary": "#29302b",
+        "secondary-foreground": "#e3eadf",
+        "muted": "#252c27",
+        "muted-foreground": "#a6b0a5",
+        "accent": "#2c3d28",
+        "accent-foreground": "#e5f3dc",
+        "destructive": "#ef4444",
+        "border": "#2e3731",
+        "input": "#38443c",
+        "ring": "#a3d94c",
+        "chart-1": "#a3d94c",
+        "chart-2": "#4ec5b8",
+        "chart-3": "#e5b74b",
+        "chart-4": "#f07b47",
+        "chart-5": "#b084f5"
+      }
+    }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "127.0.0.1",
+        "localhost",
+        "commons.wikimedia.org",
+        "upload.wikimedia.org"
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https",
+        "mailto"
+      ]
+    }
+  }
+}
