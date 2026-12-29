@@ -406,10 +406,14 @@ export function ChatHost(props: ChatHostProps): ReturnType<Component> {
         contentClass="w-full gap-3 p-3"
         empty={emptyState}
       >
-        {(turn: () => ChatTurn) => {
-          const controller = controllerFor(turn());
-          return <TurnView turn={turn} controller={controller} />;
-        }}
+        {(turn: () => ChatTurn) => (
+          <Each of={[{ id: turn().id }]} key={(item: { id: string }) => item.id}>
+            {() => {
+              const snapshot = turn();
+              return <TurnView turn={() => snapshot} controller={controllerFor(snapshot)} />;
+            }}
+          </Each>
+        )}
       </List>
 
       <View class="w-full gap-2 border-t border-border bg-card px-3 py-2.5">

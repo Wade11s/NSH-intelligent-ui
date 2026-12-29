@@ -552,7 +552,7 @@
   });
 
   window.addEventListener("popstate", function () {
-    let onComponent = location.pathname.indexOf("/components/") === 0 || location.pathname === "/" || location.pathname.indexOf("/themes") === 0;
+    let onComponent = location.pathname.indexOf("/components/") === 0 || location.pathname === "/" || location.pathname.indexOf("/themes") === 0 || location.pathname.indexOf("/chat") === 0;
     if (onComponent && document.getElementById("player-panel")) navigateTo(location.pathname, false);
   });
 

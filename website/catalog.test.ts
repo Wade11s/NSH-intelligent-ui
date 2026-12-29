@@ -292,3 +292,191 @@ describe("static server safety helpers and CI warning gate", () => {
     expect(warn.exitCode).toBe(1);
   });
 });
+
+describe("shell.js click delegation and popstate behavior (DOM stub harness)", () => {
+  test("Chat view toggle, chatPrompt buttons and popstate /chat/ execute their real handlers", async () => {
+    const posted: Array<{ msg: Record<string, unknown>; origin: string }> = [];
+    const docListeners: Record<string, Array<(ev: unknown) => void>> = {};
+    const winListeners: Record<string, Array<(ev: unknown) => void>> = {};
+    const fetchCalls: string[] = [];
+
+    const makeClassList = () => {
+      const set = new Set<string>();
+      return {
+        toggle(cls: string, force?: boolean) {
+          const on = force === undefined ? !set.has(cls) : force;
+          if (on) set.add(cls); else set.delete(cls);
+          return on;
+        },
+        add(cls: string) { set.add(cls); },
+        contains(cls: string) { return set.has(cls); },
+      };
+    };
+    class FakeElement {
+      tagName = "DIV";
+      classList = makeClassList();
+      dataset: Record<string, string> = {};
+      children: FakeElement[] = [];
+      childNodes: unknown[] = [];
+      textContent = "";
+      hidden = false;
+      href = "";
+      title = "";
+      value = "";
+      style: Record<string, string> = {};
+      constructor(public selectorHit?: string, public attrValue?: string) {}
+      closest(sel: string) {
+        if (this.selectorHit && this.selectorHit === sel) return this;
+        return null;
+      }
+      matches(sel: string) {
+        if (sel === "select[data-player-palette]" || sel === "select[data-content-select]" || sel === ".mobile-page-select") {
+          return this.tagName === "SELECT" && this.value !== "__never__";
+        }
+        return false;
+      }
+      getAttribute(name: string) {
+        if (name === "src") return (this as { srcVal?: string }).srcVal ?? null;
+        if (name === "data-send-chat-prompt") return this.attrValue ?? null;
+        return null;
+      }
+      setAttribute(name: string, v: string) {
+        if (name === "src") (this as { srcVal?: string }).srcVal = v;
+      }
+      appendChild(c: unknown) { this.children.push(c as FakeElement); return c; }
+      replaceChildren(...args: unknown[]) { this.children = args as FakeElement[]; }
+      addEventListener() {}
+      querySelector(sel: string) { return sel === "[data-chat-toggle]" ? new FakeElement("[data-chat-toggle]") : null; }
+      querySelectorAll() { return []; }
+      scrollIntoView() {}
+      focus() {}
+    }
+
+    const iframeWin = { postMessage: (msg: Record<string, unknown>, origin: string) => posted.push({ msg, origin }) };
+    const fakeIframe = new FakeElement();
+    (fakeIframe as { contentWindow?: unknown }).contentWindow = iframeWin;
+    const seg = new FakeElement();
+    const previewPanel = new FakeElement();
+    const sourcePanel = new FakeElement();
+    const pageHeader = new FakeElement();
+    const pageBody = new FakeElement();
+    const pageJson = new FakeElement();
+    pageJson.textContent = JSON.stringify({ slug: "card", demoId: "card", examples: [], sourceHtml: "", chatDefault: false, chatOnly: false });
+    const loc = { pathname: "/components/card/", origin: "http://127.0.0.1:4321" };
+
+    const fakeDoc = {
+      readyState: "complete",
+      title: "Initial",
+      documentElement: new FakeElement(),
+      getElementById(id: string) {
+        const map: Record<string, FakeElement> = {
+          "iui-page-data": pageJson,
+          "demo-iframe": fakeIframe,
+          "chat-view-seg": seg,
+          "player-preview-panel": previewPanel,
+          "player-source-panel": sourcePanel,
+          "page-header": pageHeader,
+          "page-body": pageBody,
+          "player-panel": new FakeElement(),
+        };
+        return map[id] ?? null;
+      },
+      addEventListener(type: string, fn: (ev: unknown) => void) {
+        (docListeners[type] ||= []).push(fn);
+      },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      createElement(tag: string) { const e = new FakeElement(); e.tagName = tag.toUpperCase(); return e; },
+    };
+
+    const saved = {
+      window: (globalThis as Record<string, unknown>).window,
+      document: (globalThis as Record<string, unknown>).document,
+      Element: (globalThis as Record<string, unknown>).Element,
+      location: (globalThis as Record<string, unknown>).location,
+      navigator: (globalThis as Record<string, unknown>).navigator,
+      DOMParser: (globalThis as Record<string, unknown>).DOMParser,
+    };
+
+    try {
+      const winObj: Record<string, unknown> = {
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        location: loc,
+        matchMedia: () => ({ matches: true }),
+        scrollTo: () => {},
+        scrollBy: () => {},
+        history: { pushState: () => {} },
+        addEventListener(type: string, fn: (ev: unknown) => void) {
+          (winListeners[type] ||= []).push(fn);
+        },
+        setTimeout: (fn: () => void) => setTimeout(fn, 0),
+        clearTimeout: (id: unknown) => clearTimeout(id as number),
+        fetch: async (u: string) => {
+          fetchCalls.push(String(u));
+          return {
+            ok: true,
+            text: async () => "<html></html>",
+          };
+        },
+      };
+      (globalThis as Record<string, unknown>).window = winObj;
+      (globalThis as Record<string, unknown>).document = fakeDoc;
+      (globalThis as Record<string, unknown>).Element = FakeElement;
+      (globalThis as Record<string, unknown>).location = loc;
+      (globalThis as Record<string, unknown>).DOMParser = class {
+        parseFromString() {
+          const nextJson = new FakeElement();
+          nextJson.textContent = JSON.stringify({ slug: "chat", demoId: "chat", examples: [], sourceHtml: "", chatDefault: true, chatOnly: true });
+          return {
+            title: "Chat Playground",
+            getElementById(id: string) {
+              const map: Record<string, FakeElement> = {
+                "player-panel": new FakeElement(),
+                "page-header": new FakeElement(),
+                "page-body": new FakeElement(),
+                "iui-page-data": nextJson,
+              };
+              return map[id] ?? null;
+            },
+          };
+        }
+      };
+
+      await import("./src/shell.js?dom-stub-test");
+      expect(docListeners.click?.length).toBe(1);
+
+      // Simulate player ready handshake
+      for (const fn of winListeners.message ?? []) fn({ source: iframeWin, data: { player: "ready" } });
+      posted.length = 0;
+
+      const clickHandler = docListeners.click[0];
+      // 1. Chat view toggle posts { demo, chat } with explicit origin and flips state
+      clickHandler({ target: new FakeElement("[data-chat-toggle]"), button: 0, preventDefault() {} });
+      expect(posted.length).toBe(1);
+      expect(posted[0].origin).toBe("http://127.0.0.1:4321");
+      expect(posted[0].msg.chat).toBe(true);
+      clickHandler({ target: new FakeElement("[data-chat-toggle]"), button: 0, preventDefault() {} });
+      expect(posted[1].msg.chat).toBe(false);
+
+      // 2. Send-to-chat button posts chatPrompt and does not trigger example loading
+      posted.length = 0;
+      clickHandler({ target: new FakeElement("[data-send-chat-prompt]", "Try weather now"), button: 0, preventDefault() {} });
+      expect(posted.length).toBe(1);
+      expect(posted[0].msg.chatPrompt).toBe("Try weather now");
+      expect(posted[0].msg.example).toBeUndefined();
+
+      // 3. popstate on /chat/ runs navigateTo and posts updated chat nav state
+      posted.length = 0;
+      loc.pathname = "/chat/";
+      for (const fn of winListeners.popstate ?? []) fn({});
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fetchCalls).toContain("/chat/");
+      expect(posted.some((p) => p.msg.demo === "chat" && p.msg.chat === true)).toBe(true);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete (globalThis as Record<string, unknown>)[k];
+        else (globalThis as Record<string, unknown>)[k] = v;
+      }
+    }
+  });
+});
