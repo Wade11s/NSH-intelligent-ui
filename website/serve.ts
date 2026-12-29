@@ -27,12 +27,37 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-function safeResolve(baseDir: string, relUrlPath: string): string | null {
-  const decoded = decodeURIComponent(relUrlPath);
+export function acceptsEncoding(header: string, coding: string): boolean {
+  for (const part of header.split(",")) {
+    const segments = part.trim().toLowerCase().split(";");
+    if (segments[0].trim() !== coding) continue;
+    let q = 1;
+    for (const param of segments.slice(1)) {
+      const match = /^\s*q\s*=\s*([0-9.]+)\s*$/.exec(param);
+      if (match) q = Number(match[1]);
+    }
+    return Number.isFinite(q) && q > 0;
+  }
+  return false;
+}
+
+export function safeResolve(baseDir: string, relUrlPath: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(relUrlPath);
+  } catch {
+    return null; // malformed percent-encoding
+  }
+  if (decoded.includes("\0")) return null;
   const clean = path.normalize(decoded).replace(/^(\.\.(\/|\\|$))+/, "");
   const full = path.join(baseDir, clean);
   const resolved = path.resolve(full);
   if (resolved !== baseDir && !resolved.startsWith(baseDir + path.sep)) return null;
+  if (fs.existsSync(resolved)) {
+    const realBase = fs.realpathSync(baseDir);
+    const realTarget = fs.realpathSync(resolved);
+    if (realTarget !== realBase && !realTarget.startsWith(realBase + path.sep)) return null;
+  }
   return resolved;
 }
 
@@ -43,12 +68,12 @@ function fileResponse(filePath: string, acceptEncoding: string, extraHeaders?: R
     Vary: "Accept-Encoding",
     ...(extraHeaders ?? {}),
   };
-  // Prefer precompressed assets when present and accepted.
-  if (/\bbr\b/.test(acceptEncoding) && fs.existsSync(filePath + ".br")) {
+  // Prefer precompressed assets when present and accepted (respecting q=0).
+  if (acceptsEncoding(acceptEncoding, "br") && fs.existsSync(filePath + ".br")) {
     headers["Content-Encoding"] = "br";
     return new Response(Bun.file(filePath + ".br"), { headers });
   }
-  if (/\bgzip\b/.test(acceptEncoding) && fs.existsSync(filePath + ".gz")) {
+  if (acceptsEncoding(acceptEncoding, "gzip") && fs.existsSync(filePath + ".gz")) {
     headers["Content-Encoding"] = "gzip";
     return new Response(Bun.file(filePath + ".gz"), { headers });
   }
@@ -63,10 +88,7 @@ export function createSiteServer(options?: { port?: number; directory?: string }
     port,
     fetch(req) {
       const url = new URL(req.url);
-      if (!url.pathname.startsWith("/player/") && !url.pathname.startsWith("/assets/")) {
-        // Allow embedding pages and player iframes from the same origin only.
-      }
-      let rel = url.pathname;
+      const rel = url.pathname;
       if (rel === "/player") {
         return Response.redirect("/player/" + url.search, 301);
       }
@@ -74,7 +96,11 @@ export function createSiteServer(options?: { port?: number; directory?: string }
       if (target === null) return new Response("Forbidden", { status: 403 });
       if (fs.existsSync(target) && fs.statSync(target).isDirectory()) {
         const idx = path.join(target, "index.html");
-        if (fs.existsSync(idx)) return fileResponse(idx, req.headers.get("accept-encoding") ?? "");
+        if (fs.existsSync(idx)) {
+          return fileResponse(idx, req.headers.get("accept-encoding") ?? "", {
+            "Content-Security-Policy": "frame-ancestors 'self'",
+          });
+        }
       }
       if (!fs.existsSync(target)) {
         if (!path.extname(rel) && fs.existsSync(target + ".html")) target = target + ".html";

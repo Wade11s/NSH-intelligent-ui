@@ -298,7 +298,7 @@ function playerPanelHtml(page: PageDef, sourceHtml: string): string {
   </div>
   <div class="player-box">
     <div id="player-preview-panel" role="tabpanel" class="preview-surface">
-      <iframe id="demo-iframe" class="demo-iframe" src="${initialSrc}" title="Live demo: ${escapeHtml(page.demoId)}" loading="eager" allow="clipboard-write" height="640" width="390"></iframe>
+      <iframe id="demo-iframe" class="demo-iframe" data-initial-src="${initialSrc}" title="Live demo: ${escapeHtml(page.demoId)}" loading="eager" allow="clipboard-write" height="640" width="390"></iframe>
     </div>
     <div id="player-source-panel" role="tabpanel" class="source-panel" hidden>
       <div class="codebox"><pre class="source-pre"><code id="player-source-code" class="mono">${sourceHtml}</code></pre><button type="button" class="copy-floating" data-copy data-copy-from="#player-source-code" aria-label="Copy source">Copy</button></div>
@@ -407,10 +407,6 @@ function relatedAndPagerHtml(page: PageDef): string {
   ${relatedCards ? `<section><h2 style="font-size:18px;margin:0 0 12px">Related</h2><div class="related-grid">${relatedCards}</div></section>` : ""}
   <div class="pager-grid">${prevHtml}${nextHtml}</div>
 </div>`;
-}
-
-function breadcrumbHtml(groupLabel: string, title: string, groupHref: string): string {
-  return `<nav class="breadcrumb" aria-label="Breadcrumb"><a href="/components/" data-spa="true">Components</a><span>›</span><a href="${groupHref}" data-spa="true">${escapeHtml(groupLabel)}</a><span>›</span><span class="current">${escapeHtml(title)}</span></nav>`;
 }
 
 function componentHeaderHtml(page: PageDef): string {

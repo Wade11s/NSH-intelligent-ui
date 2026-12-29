@@ -24,6 +24,7 @@ import {
   extractReplayTraces,
   renderReplayModule,
 } from "./scripts/generate-replay-traces";
+import { acceptsEncoding, safeResolve } from "./serve";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 
@@ -127,6 +128,7 @@ describe("static HTML rendering and escaping", () => {
       expect(html).toBeTruthy();
       expect(html).toContain('id="player-panel"');
       expect(html).toContain(`id="demo-iframe"`);
+      expect(html).toContain(`data-initial-src="/player/`);
       expect(html).toContain("Preview");
       expect(html).toContain("Source");
       expect(html).toContain("Phone");
@@ -186,5 +188,44 @@ describe("dynamic-code safety in website sources", () => {
       expect(pat.test(text), `dynamic code pattern in ${rel}`).toBe(false);
       expect(stringTimer.test(text), `string setTimeout in ${rel}`).toBe(false);
     }
+  });
+});
+
+describe("static server safety helpers and CI warning gate", () => {
+  test("safeResolve rejects malformed encoding, traversal and symlinks outside root", () => {
+    const tmp = fs.mkdtempSync(path.join("/private/tmp", "iui-serve-test-"));
+    try {
+      fs.mkdirSync(path.join(tmp, "sub"));
+      fs.writeFileSync(path.join(tmp, "sub/index.html"), "ok");
+      expect(safeResolve(tmp, "/%ZZ")).toBeNull();
+      const traversed = safeResolve(tmp, "/..%2f..%2fetc/passwd");
+      if (traversed !== null) expect(traversed.startsWith(tmp + path.sep)).toBe(true);
+      expect(safeResolve(tmp, "/sub/")).toBe(path.join(tmp, "sub"));
+      fs.symlinkSync("/etc", path.join(tmp, "evil-link"));
+      expect(safeResolve(tmp, "/evil-link/passwd")).toBeNull();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("acceptsEncoding respects q=0 and lists all tokens", () => {
+    expect(acceptsEncoding("br;q=0", "br")).toBe(false);
+    expect(acceptsEncoding("gzip, br;q=0.8", "br")).toBe(true);
+    expect(acceptsEncoding("gzip", "br")).toBe(false);
+  });
+
+  test("check-nsh-warnings rejects warnings>0 and accepts clean summary", () => {
+    const ok = Bun.spawnSync({
+      cmd: ["bun", "scripts/check-nsh-warnings.ts"],
+      cwd: ROOT,
+      stdin: Buffer.from(JSON.stringify({ ok: true, errors: 0, warnings: 0 }) + "\n"),
+    });
+    expect(ok.exitCode).toBe(0);
+    const warn = Bun.spawnSync({
+      cmd: ["bun", "scripts/check-nsh-warnings.ts"],
+      cwd: ROOT,
+      stdin: Buffer.from(JSON.stringify({ ok: true, errors: 0, warnings: 1 }) + "\n"),
+    });
+    expect(warn.exitCode).toBe(1);
   });
 });
